@@ -23,6 +23,7 @@ export async function sendMail(m: Outgoing) {
 export function readError(e: unknown): { mailbox: boolean; unsure: boolean; text: string } {
   const x = e as { code?: string; responseCode?: number; response?: string; command?: string; message?: string };
   const said = `${x.response ?? ''} ${x.message ?? ''}`;
+  if (/application-specific password/i.test(said)) return { mailbox: true, unsure: false, text: 'Gmail wants an app password, not the normal one. Create one at myaccount.google.com/apppasswords and put it in MAIL_PASSWORD.' };
   if (x.code === 'EAUTH' || x.responseCode === 535 || x.responseCode === 534) return { mailbox: true, unsure: false, text: 'The sending mailbox refused its password. Check MAIL_USER and MAIL_PASSWORD.' };
   if (/5\.4\.5|4\.2\.1|daily.*limit|sending limit|quota|rate limit/i.test(said)) return { mailbox: true, unsure: false, text: "The sending mailbox has reached Google's daily limit. The rest can go out tomorrow." };
   if (/not set up/.test(said)) return { mailbox: true, unsure: false, text: 'The sending mailbox is not set up yet.' };
