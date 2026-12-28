@@ -1,0 +1,50 @@
+{
+  "name": "marks-platform",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "node scripts/migrate.mjs --if-configured && next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "db:migrate": "node scripts/migrate.mjs",
+    "db:restore": "node scripts/restore.mjs"
+  },
+  "dependencies": {
+    "@e965/xlsx": "^0.20.3",
+    "@fontsource-variable/figtree": "^6.0.0",
+    "imapflow": "^2.15.2",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
+    "lucide-react": "^1.96.0",
+    "mailparser": "^3.15.16",
+    "next": "^16.5.3",
+    "nodemailer": "^11.4.1",
+    "postgres": "^4.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "write-excel-file": "^4.1.24",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/mailparser": "^3.9.0",
+    "@types/node": "^22.20.8",
+    "@types/nodemailer": "^8.0.2",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/smtp-server": "^3.5.13",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.3",
+    "smtp-server": "^3.23.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}
