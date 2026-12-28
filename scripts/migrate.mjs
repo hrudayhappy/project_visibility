@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import postgres from 'postgres';
+import { databaseUrl } from '../src/server/database-url.mjs';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../db/migrations');
 
@@ -28,8 +29,8 @@ export async function migrate(url) {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   try { process.loadEnvFile('.env.local'); } catch { /* the host sets the variables */ }
-  const url = process.env.DATABASE_URL;
+  const url = databaseUrl(process.env.DATABASE_URL, process.env.DATABASE_PASSWORD);
   if (url) { await migrate(url); console.log('Database is up to date.'); }
-  else if (process.argv.includes('--if-configured')) console.log('DATABASE_URL is not set, so the database was left alone.');
-  else { console.error('Set DATABASE_URL first.'); process.exit(1); }
+  else if (process.argv.includes('--if-configured')) console.log('The database is not connected yet, so the database was left alone.');
+  else { console.error('Set DATABASE_URL (and DATABASE_PASSWORD) first.'); process.exit(1); }
 }

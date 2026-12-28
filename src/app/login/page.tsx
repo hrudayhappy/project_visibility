@@ -8,7 +8,7 @@ import { env } from '@/server/env';
 
 export const metadata: Metadata = { title: 'Sign in' };
 export default async function Page() {
-  if (!env.databaseUrl) return <Door><div className="inner"><h1>Almost there</h1><p>The site is running, but it has no database yet. Add DATABASE_URL on the host, then deploy again.</p></div></Door>;
+  if (!env.databaseUrl) return <Door><div className="inner"><h1>Almost there</h1><p>The site is running, but it has no database yet. Add DATABASE_URL and DATABASE_PASSWORD on the host, then deploy again.</p></div></Door>;
   if (await currentUser()) redirect('/');
   if (!(await db()`select 1 from app.users limit 1`).length) redirect('/start');
   return <Door><SignInForm /></Door>;

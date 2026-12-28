@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bins, bottom, cumulative, emailFor, looksLikeRoll, parseMark, ranked, repeatedLows, rollKey, stats, totalWeight, units, type Course, type Mark } from '@/lib/engine';
+import { databaseUrl } from '@/server/database-url.mjs';
 
 export function course(over: Partial<Course> = {}): Course {
   const students = ['a', 'b', 'c', 'd'].map((id, i) => ({ id, sectionId: i < 2 ? 'D' : 'E', roll: `PGP/90/00${i + 1}`, name: `Student ${id.toUpperCase()}`, email: `pgp9000${i + 1}@example.edu` }));
@@ -87,4 +88,13 @@ describe('roll numbers', () => {
     expect(['PGP/92/276', 'PhD-97017', 'PGP/91/129R'].every(looksLikeRoll)).toBe(true);
     expect(['13.5', 'A NAME', '92276', ''].some(looksLikeRoll)).toBe(false);
   });
+});
+
+describe('the database address', () => {
+  const given = 'postgresql://postgres.abc:[YOUR-DATABASE-PASSWORD]@pooler.example.com:6543/postgres';
+  it('takes a password with awkward characters as it is', () => {
+    const url = new URL(databaseUrl(given, 'a@b:c/d#e?f%g ')!);
+    expect([url.hostname, url.port, url.username, decodeURIComponent(url.password)]).toEqual(['pooler.example.com', '6543', 'postgres.abc', 'a@b:c/d#e?f%g']);
+  });
+  it('counts as missing until the password is there', () => { expect(databaseUrl(given, '')).toBeUndefined(); expect(databaseUrl('postgres://u:p@localhost/x', undefined)).toBe('postgres://u:p@localhost/x'); });
 });

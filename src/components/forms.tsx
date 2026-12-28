@@ -48,7 +48,7 @@ export function StartForm() {
   const { busy, error, act } = useAct();
   return <form onSubmit={e => { const d = read(e); act(() => firstAccount(d), enter); }}>
     <div className="stack tight"><h1>Set up the platform</h1><p className="soft">This first account runs the platform and adds professors. It cannot open anyone’s marks.</p></div>
-    <Field label="Setup code" hint="The SETUP_CODE you chose when you put the site online."><input className="input" name="code" type="password" autoComplete="off" required autoFocus /></Field>
+    <Field label="Setup code" hint="The BACKUP_KEY you chose when you put the site online."><input className="input" name="code" type="password" autoComplete="off" required autoFocus /></Field>
     <Field label="Your name"><input className="input" name="name" autoComplete="name" required /></Field><Field label="Your email"><input className="input" name="email" type="email" autoComplete="username" required /></Field>
     <NewPassword /><ErrorText>{error}</ErrorText><button className="btn" disabled={busy}>{busy ? 'One moment' : 'Create the account'}</button>
   </form>;

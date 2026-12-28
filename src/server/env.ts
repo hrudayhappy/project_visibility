@@ -1,15 +1,17 @@
 import 'server-only';
+import { databaseUrl } from './database-url.mjs';
 
 const get = (k: string) => process.env[k]?.trim() || undefined;
 
 export const env = {
-  get databaseUrl() { return get('DATABASE_URL'); },
+  get databaseUrl() { return databaseUrl(get('DATABASE_URL'), get('DATABASE_PASSWORD')); },
   /** Where links in mails point. On Vercel this is filled in by the host. */
   get appUrl() {
     const host = get('VERCEL_PROJECT_PRODUCTION_URL');
     return (get('APP_URL') ?? (host ? `https://${host}` : 'http://localhost:3000')).replace(/\/$/, '');
   },
-  get setupCode() { return get('SETUP_CODE'); },
+  /** Needed once, for the first account. */
+  get setupCode() { return get('SETUP_CODE') ?? get('BACKUP_KEY'); },
   get emailDomain() { return get('EMAIL_DOMAIN') ?? 'iiml.ac.in'; },
   get cronSecret() { return get('CRON_SECRET'); },
   get backupKey() { return get('BACKUP_KEY'); },

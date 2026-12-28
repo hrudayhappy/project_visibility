@@ -3,10 +3,11 @@
 import { createDecipheriv, createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import { databaseUrl } from '../src/server/database-url.mjs';
 import { connect, migrate } from './migrate.mjs';
 
 try { process.loadEnvFile('.env.local'); } catch { /* variables may come from the shell */ }
-const [file] = process.argv.slice(2), { BACKUP_KEY: key, DATABASE_URL: url } = process.env;
+const [file] = process.argv.slice(2), key = process.env.BACKUP_KEY, url = databaseUrl(process.env.DATABASE_URL, process.env.DATABASE_PASSWORD);
 if (!file || !key || !url) { console.error('Usage: BACKUP_KEY=... DATABASE_URL=... node scripts/restore.mjs <file>'); process.exit(1); }
 
 const raw = fs.readFileSync(file);

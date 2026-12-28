@@ -19,22 +19,23 @@ Teaching assistants get their own login, limited to entering marks and sending e
 
 You need three free accounts: [Supabase](https://supabase.com) for the database, a Gmail address that sends the mails, and [Vercel](https://vercel.com) for the site.
 
-1. **Database.** In Supabase create a project in the Mumbai region and let it generate the database password. Press **Connect**, choose **Transaction pooler** and copy the address (it uses port 6543). Put your password where it says `[YOUR-PASSWORD]`.
+1. **Database.** In Supabase create a project and note the database password. Press **Connect**, choose **Transaction pooler** and copy the address (it uses port 6543). Leave the gap `[YOUR-DATABASE-PASSWORD]` in it as it is. The site runs best next to its database, so `regions` in `vercel.json` should be the Vercel region nearest to the project: `dub1` for Ireland, `bom1` for Mumbai.
 2. **Mailbox.** On the Gmail account turn on 2-Step Verification, then create an [app password](https://myaccount.google.com/apppasswords).
 3. **Site.** In Vercel import this repository and add the environment variables below before the first deploy. The tables are created during the deploy.
-4. **First account.** Open the site, go to `/start`, and enter your `SETUP_CODE`. This page works once, while there are no accounts.
+4. **First account.** Open the site, go to `/start`, and enter your `BACKUP_KEY` as the setup code. This page works once, while there are no accounts.
 5. **Professors.** Under **People**, add a professor. They get a mail with a link to choose a password.
 6. **Practise.** Until `MAIL_LIVE` is `yes`, every marks mail goes to whoever pressed send, never to a student. When you are happy, set it to `yes` and redeploy.
 
 | Variable | What to put there |
 | --- | --- |
 | `DATABASE_URL` | The address from step 1 |
-| `SETUP_CODE` | Any long phrase, needed once |
+| `DATABASE_PASSWORD` | The database password, exactly as it is |
 | `MAIL_USER`, `MAIL_PASSWORD` | The Gmail address and its app password |
 | `MAIL_FROM_NAME` | The name students see, for example `Marks, IIM Lucknow` |
 | `MAIL_LIVE` | `no` to practise, `yes` to mail students |
 | `CRON_SECRET` | A long random text. It protects the nightly job. |
 | `BACKUP_KEY` | Another long random text. It locks the backups. **Keep a copy: nothing opens a backup without it.** |
+| `SETUP_CODE` | Optional. A separate phrase for creating the first account, otherwise `BACKUP_KEY`. |
 | `EMAIL_DOMAIN` | Optional, `iiml.ac.in` unless changed |
 | `MAIL_DAILY_LIMIT` | Optional, 450. A send that reaches it pauses and carries on later. |
 | `BACKUP_TO` | Optional. Where backups are mailed, otherwise `MAIL_USER`. |
@@ -73,7 +74,7 @@ Needs Node 20.9 or newer and Postgres.
 
 ```sh
 npm install
-cp .env.example .env.local   # then fill in DATABASE_URL and SETUP_CODE
+cp .env.example .env.local   # then fill in DATABASE_URL and BACKUP_KEY
 npm run db:migrate
 npm run dev
 ```
