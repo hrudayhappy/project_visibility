@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { type PickColumn, SendDesk } from '@/components/send-desk';
 import { type Exam, codeOf, cumulative, examState, fmt, mailCode, markOf, plural, studentsIn, withoutEntry } from '@/lib/engine';
 import { logoHere, renderMail } from '@/lib/mail';
-import { planStats, spotCheck } from '@/lib/plan';
+import { planStats } from '@/lib/plan';
 import { openCourse, sendsOf } from '@/server/courses';
 import { db } from '@/server/db';
 import { env } from '@/server/env';
@@ -29,6 +29,6 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const group = studentsIn(course, input.sectionId), few = group.slice(0, 5).map(s => ({ id: s.id, name: s.name, values: columns.map(c => (c.id === 'standing' ? (cum.included.length ? fmt(cum.by.get(s.id)!.earned) : '') : codeOf(markOf(course, c.id, s.id)))) }));
   return <SendDesk key={made.fingerprint} courseId={course.id} input={input} fingerprint={made.fingerprint} practice={made.practice} mailReady={env.mail.ready}
     columns={columns} waiting={course.exams.filter(e => !held.includes(e)).map(e => e.name)} few={few} classSize={group.length} sentBefore={sends.length} sections={course.sections} blocked={plan.blocked} missing={plan.missing.map(s => `${s.name} (${s.roll})`)} upToDate={plan.upToDate}
-    people={plan.recipients.map(r => ({ id: r.studentId, name: r.payload.name, email: r.email }))} corrections={plan.recipients.filter(r => 'was' in r.payload).length} spot={spotCheck(course, plan)} stats={planStats(plan)} covered={plan.snapshot.kind === 'standing' ? { of: plan.snapshot.covered, included: plan.snapshot.included, left: plan.snapshot.left } : null}
+    people={plan.recipients.map(r => ({ id: r.studentId, name: r.payload.name, email: r.email }))} corrections={plan.recipients.filter(r => 'was' in r.payload).length} stats={planStats(plan)} covered={plan.snapshot.kind === 'standing' ? { of: plan.snapshot.covered, included: plan.snapshot.included, left: plan.snapshot.left } : null}
     room={Math.max(0, env.mail.dailyLimit - today)} unfinished={unfinished?.id ?? null} shown={show?.studentId ?? null} preview={preview && { subject: preview.subject, html: logoHere(preview.html) }} />;
 }

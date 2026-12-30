@@ -101,11 +101,11 @@ describe('checking marks', () => {
   it('will not go on without a maximum and a weightage', () => {
     const s = sheet(); expect(columnProblems(s, firstChoices(s, []), base())).toEqual(['Enter the weightage for Quiz 1.', 'Enter the maximum marks for Mid Term.', 'Enter the weightage for Mid Term.']); expect(columnProblems(s, chosen(s), base())).toEqual([]);
   });
-  it('asks about a mark that looks like a slip, and takes the right one in its place', () => {
+  it('questions a mark only when it is outside its range, however unusual it looks', () => {
     const many = Array.from({ length: 30 }, (_, i) => ({ id: `m${i}`, sectionId: 'D', roll: `PGP/90/${100 + i}`, name: `STUDENT ${String.fromCharCode(65 + i % 26)}${i}`, email: '' })), c = base({ students: many });
-    const s = readSheet('S', [['Roll No', 'Student Name', 'Quiz 1 (15)'], ...many.map((m, i) => [m.roll, m.name, i === 7 ? 1.2 : 10 + i % 5])]) as Sheet, choices = firstChoices(s, []); choices[2].weight = 10;
-    const r = checkMarks(s, choices, c, many, noFixes()); expect(r.issues).toHaveLength(1); expect(r.issues[0]).toMatchObject({ kind: 'odd', done: false }); expect(r.issues[0].text).toMatch(/1\.2 in Quiz 1/);
-    expect(checkMarks(s, choices, c, many, { ...noFixes(), ok: { [r.issues[0].key]: true } }).open).toBe(0); expect(checkMarks(s, choices, c, many, { ...noFixes(), value: { '9:2': '12' } }).issues).toHaveLength(0);
+    const made = (odd: number) => { const s = readSheet('S', [['Roll No', 'Student Name', 'Quiz 1 (15)'], ...many.map((m, i) => [m.roll, m.name, i === 7 ? odd : 10 + i % 5])]) as Sheet, choices = firstChoices(s, []); choices[2].weight = 10; return checkMarks(s, choices, c, many, noFixes()); };
+    expect(made(1.2).issues).toEqual([]); expect(made(15).issues).toEqual([]);
+    for (const out of [115, -2]) { const r = made(out); expect(r.issues).toHaveLength(1); expect(r.issues[0]).toMatchObject({ kind: 'value', done: false }); expect(r.values).toHaveLength(29); }
   });
 });
 

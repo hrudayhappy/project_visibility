@@ -200,33 +200,6 @@ export function repeatedLows(c: Course, sectionId: string | null, percent: numbe
   return out;
 }
 
-export interface Odd { examId: string; studentId: string; mark: number; why: string }
-/**
- * Marks that look like a slip of the finger: far from everyone else's, or nothing like the same
- * student's other marks. Each mark is held against the class without it, so that one very wrong
- * entry cannot hide itself. Only ever a question, never a correction.
- */
-export function oddMarks(c: Pick<Course, 'exams' | 'marks'>): Odd[] {
-  const out: Odd[] = [], z = new Map<string, Map<string, number>>(), means = new Map<string, number>();
-  for (const e of c.exams) {
-    const all = Object.entries(c.marks[e.id] ?? {}).filter((x): x is [string, number] => isNum(x[1])), n = all.length;
-    if (n < 12) continue;
-    const sum = all.reduce((t, [, v]) => t + v, 0), squares = all.reduce((t, [, v]) => t + v * v, 0);
-    means.set(e.id, sum / n);
-    z.set(e.id, new Map(all.map(([id, v]) => {
-      const mean = (sum - v) / (n - 1), sd = Math.sqrt(Math.max(0, (squares - v * v) / (n - 1) - mean * mean));
-      return [id, (v - mean) / Math.max(sd, e.max * .04)];
-    })));
-  }
-  for (const [examId, scores] of z) for (const [studentId, me] of scores) {
-    const others = [...z].flatMap(([id, m]) => (id !== examId && m.has(studentId) ? [m.get(studentId)!] : [])), usual = others.length > 1 ? others.reduce((a, b) => a + b, 0) / others.length : null;
-    const mark = c.marks[examId][studentId] as number;
-    if (Math.abs(me) >= 3.6) out.push({ examId, studentId, mark, why: `The rest of the class averages ${fmt(means.get(examId)!)}.` });
-    else if (usual != null && Math.abs(me) >= 1.8 && Math.abs(me - usual) >= 3.4) out.push({ examId, studentId, mark, why: `That is far ${me < usual ? 'below' : 'above'} this student’s other marks.` });
-  }
-  return out;
-}
-
 /* ---------- roll numbers and addresses ---------- */
 
 /** PGP/92/276, pgp-92-276 and PGP92276 are the same student. */

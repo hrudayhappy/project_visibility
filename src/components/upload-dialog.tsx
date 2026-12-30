@@ -3,7 +3,6 @@ import { useMemo, useState } from 'react';
 import { uploadMarks } from '@/app/actions/course';
 import { type Course, plural, studentsIn, totalWeight } from '@/lib/engine';
 import { readFile } from '@/lib/readfile';
-import { rememberRight } from '@/lib/remember';
 import { type Fixes, type Sheet, checkMarks, columnProblems, firstChoices, noFixes, readSheet } from '@/lib/sheet';
 import { type Choices, Checks, ColumnSetup, Reading, factsOf } from './import-parts';
 import { Dialog, Drop, ErrorText, Field, useAct, useToast } from './ui';
@@ -28,7 +27,7 @@ export function UploadDialog({ course, sectionId, where, onClose }: { course: Co
     } catch (e) { setError((e as Error).message); }
     setReading(false);
   };
-  const save = () => act(() => uploadMarks({ courseId: course.id, sectionId, fileName: file, sheet, choices, fix }), d => { rememberRight(checked!, choices, fix, scope); toast(`${plural(d.saved, 'mark')} saved and read back`); onClose(); });
+  const save = () => act(() => uploadMarks({ courseId: course.id, sectionId, fileName: file, sheet, choices, fix }), d => { toast(`${plural(d.saved, 'mark')} saved and read back`); onClose(); });
   const after = sheet ? totalWeight({ ...course, exams: [...course.exams, ...sheet.markColumns.filter(c => choices[c.i]?.on && !choices[c.i].examId).map(c => ({ id: `n${c.i}`, name: '', max: 1, weight: choices[c.i].weight ?? 0, groupId: null }))] }) : 0;
   const title = { drop: 'Upload a marks sheet', read: 'Reading your sheet', columns: 'What is each column worth?', check: checked?.open ? `${plural(checked.open, 'thing')} to settle` : 'Everything matches' }[step], place = { drop: 1, read: 1, columns: 2, check: 3 }[step];
 

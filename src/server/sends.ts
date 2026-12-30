@@ -11,6 +11,8 @@ import { env } from './env';
 import { readError, sendMail } from './mailer';
 import { Problem } from './problem';
 
+/** What a professor reads while emails do not reach students yet. */
+export const practiceNote = (c: Course) => (!env.mail.live ? 'Practice mode for now: every email comes to you. Once the platform goes live, students will start getting them.' : c.practiceOnly ? 'Practice mode for now: every email comes to you. Students will start getting them once the administrator allows it.' : 'This is a sample course, so every email comes to you.');
 /** Practice is part of it: whoever saw "practice" on the page must never press send and reach students. */
 export const fingerprint = (p: Plan, practice: boolean) => createHash('sha256').update(planText(p) + (practice ? '\npractice' : '')).digest('hex');
 /**
@@ -47,7 +49,7 @@ export async function startSend(user: User, courseId: string, input: PlanInput &
     const [busy] = await tx`select 1 from app.sends where course_id = ${courseId} and kind = ${input.kind} and exam_id is not distinct from ${input.kind === 'exam' ? input.examId! : null} and status in ('sending', 'paused')`;
     if (busy) throw new Problem('An earlier send of this is not finished. Continue it or stop it first.');
     // Practice shows what would happen with a handful of mails, not a full inbox.
-    const sample = new Set(spotCheck(course, plan).map(s => s.roll)), to = practice ? plan.recipients.filter(r => sample.has(r.payload.roll)) : plan.recipients;
+    const sample = new Set(spotCheck(plan)), to = practice ? plan.recipients.filter(r => sample.has(r.payload.roll)) : plan.recipients;
     const examId = input.kind === 'exam' ? input.examId! : null;
     await tx`insert into app.sends (id, course_id, kind, practice, exam_id, title, section_id, rev, fingerprint, snapshot, created_by)
       values (${input.requestId}, ${courseId}, ${input.kind}, ${practice}, ${examId}, ${plan.title}, ${input.sectionId ?? null}, ${course.rev}, ${made.fingerprint}, ${tx.json(plan.snapshot as never)}, ${user.id})`;

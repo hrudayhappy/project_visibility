@@ -5,7 +5,6 @@ import { useMemo, useState } from 'react';
 import { addCourse } from '@/app/actions/course';
 import { plural, round } from '@/lib/engine';
 import { saveSheet } from '@/lib/export';
-import { rememberRight } from '@/lib/remember';
 import { sampleSheet } from '@/lib/sample-class';
 import { type ColumnChoice, type Fixes, checkMarks, columnProblems, draftCourse, firstChoices, noFixes } from '@/lib/sheet';
 import { ClassListReview, useClassList } from './class-list';
@@ -35,7 +34,7 @@ export function NewCourse({ domain }: { domain: string }) {
   const add = async (files: File[]) => { const first = !list.files.length, n = await list.add(files); if (n && first) { setChanged({}); setFix(noFixes()); setStep('read'); } };
   const restart = () => { list.setFiles([]); setTyped({}); setChanged({}); setFix(noFixes()); setStep('drop'); };
   const save = () => act(() => addCourse({ name: f.name, term: f.term, academicYear: f.academicYear, batch: f.batch, sections: step === 'hand' ? f.sections.split(/[\s,]+/).filter(Boolean) : [], students, upload: checked ? { fileName: name, sheet: merged, choices, fix } : null }), id => {
-    setSaved(true); if (checked) { rememberRight(checked, choices, fix, draft.students); try { sessionStorage.setItem('marks:fresh', JSON.stringify({ id, marks: checked.values.length })); } catch { /* Only the welcome is lost. */ } }
+    setSaved(true); if (checked) { try { sessionStorage.setItem('marks:fresh', JSON.stringify({ id, marks: checked.values.length })); } catch { /* Only the welcome is lost. */ } }
     router.push(`/courses/${id}${students.length ? '' : '/students'}`);
   });
   const no = !f.name.trim() ? 'Give the course a name.' : problems.length ? 'Fix the class list first.' : columns[0];

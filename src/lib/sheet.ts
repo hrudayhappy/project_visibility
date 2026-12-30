@@ -1,7 +1,7 @@
 // Reading a professor's spreadsheet, and the checks it must pass before a mark is stored.
 // The browser runs these to show the result at once; the server runs the same checks again
 // against its own class list before saving, and saves nothing while one is open.
-import { type Course, type Exam, type Mark, type Student, fmt, fmtMark, isNum, looksLikeRoll, markOf, oddMarks, parseMark, plural, rollKey, round } from './engine';
+import { type Course, type Exam, type Mark, type Student, fmt, fmtMark, isNum, looksLikeRoll, markOf, parseMark, plural, rollKey, round } from './engine';
 
 export type Cell = string | number | null;
 export type Rows = Cell[][];
@@ -166,7 +166,7 @@ export type Issue = { key: string; done: boolean; text: string } & (
   | { kind: 'twice'; studentId: string; rows: { line: number; at: string; name: string; marks: string }[]; pick?: number }
   | { kind: 'confirm'; yes: string }
   | { kind: 'value'; cell: string; blank: boolean; now: string; again?: string }
-  | { kind: 'total' | 'odd'; yes: string; cells: { cell: string; name: string; now: string }[] }
+  | { kind: 'total'; yes: string; cells: { cell: string; name: string; now: string }[] }
   | { kind: 'missing'; students: { id: string; label: string }[] }
   | { kind: 'replace'; yes: string; changes: { label: string; exam: string; from: string; to: string }[] });
 
@@ -255,17 +255,6 @@ export function checkMarks(sheet: Sheet, choices: Record<number, ColumnChoice>, 
     const key = `zero:${i}:${who.length}`;
     issues.push({ kind: 'confirm', key, done: !!fix.ok[key], yes: who.length > 1 ? 'They really scored 0' : 'The score really is 0',
       text: `${choices[i].name}: ${who.length > 3 ? `${who.slice(0, 3).map(s => s.name).join(', ')} and ${who.length - 3} more have` : `${who.map(s => s.name).join(', ')} ${who.length > 1 ? 'have' : 'has'}`} a 0. If anyone was absent, write AB in the sheet and upload it again.` });
-  }
-
-  // Is any mark so far from the rest that a digit may have slipped? A 0 has been asked about already.
-  const row = new Map(live.map(([s, r]) => [s.id, r])), ids = new Map(on.map(c => [c.i, choices[c.i].examId ?? `new:${c.i}`]));
-  const asRead: Record<string, Record<string, Mark>> = Object.fromEntries(course.exams.map(e => [e.id, course.marks[e.id] ?? {}]));
-  for (const c of on) asRead[ids.get(c.i)!] = { ...(choices[c.i].examId ? course.marks[choices[c.i].examId!] : {}), ...Object.fromEntries(values.filter(v => v.column === c.i).map(v => [v.studentId, v.mark])) };
-  const odd = oddMarks({ exams: [...course.exams, ...on.filter(c => !choices[c.i].examId).map(c => ({ id: ids.get(c.i)!, name: '', max: choices[c.i].max ?? 1, weight: 0, groupId: null }))], marks: asRead });
-  for (const c of on) {
-    const here = odd.filter(o => o.examId === ids.get(c.i) && o.mark !== 0 && row.has(o.studentId)), name = choices[c.i].name;
-    if (here.length > 5) { const key = `odd:${c.i}:${here.length}`; issues.push({ kind: 'confirm', key, done: !!fix.ok[key], yes: 'They are right', text: `${name}: ${here.length} marks are far from the rest, such as ${here.slice(0, 3).map(o => `${byId.get(o.studentId)!.name} with ${fmt(o.mark)}`).join(', ')}.` }); }
-    else for (const o of here) { const key = `odd:${c.i}:${o.studentId}:${o.mark}`; issues.push({ kind: 'odd', key, done: !!fix.ok[key], yes: `${fmt(o.mark)} is right`, text: `${label(byId.get(o.studentId)!)} has ${fmt(o.mark)} in ${name}. ${o.why} Is it typed correctly?`, cells: [{ cell: `${row.get(o.studentId)!.line}:${c.i}`, name: 'Mark', now: now(row.get(o.studentId)!, c.i) }] }); }
   }
 
   // Does each row add up to the sheet's own total? Used only when the total is clearly a plain or a weighted sum.
