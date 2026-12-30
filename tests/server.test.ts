@@ -181,3 +181,36 @@ it('restores a nightly backup into an empty database, row for row', async () => 
   try { for (const t of TABLES) { const q = `select to_jsonb(x)::text as r from app.${t} x order by 1`; expect(await there.unsafe(q), t).toEqual(await sql.unsafe(q)); } }
   finally { await there.end(); await sql.unsafe(`drop database ${name}`); fs.unlinkSync(file); }
 });
+
+describe('getting a login on the sign-in page', () => {
+  const load3 = () => Promise.all([import('@/server/logins'), import('@/server/auth')]);
+  const passwordIn = (m: ParsedMail) => m.text!.match(/Password: (\S+)/)![1], hashOf = async (email: string) => (await sql`select password_hash from app.users where email = ${email}`)[0].password_hash as string;
+  it('emails working details to that person, and tells the owner without the password', async () => {
+    const [{ giveLogin, tellOwner }, { checkPassword }] = await load3(), email = 'anita.rao@campus.test';
+    expect(await giveLogin(email)).toBe(true); expect(inbox).toHaveLength(1); expect(inbox[0]).toMatchObject({ subject: 'Your login is ready' }); expect(inbox[0].text).toContain(`Email: ${email}`);
+    const password = passwordIn(inbox[0]); expect(password).toMatch(/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/); expect(await checkPassword(password, await hashOf(email))).toBe(true);
+    expect((await sql`select name, role, password_hash from app.users where email = ${email}`)[0]).toMatchObject({ name: 'Anita Rao', role: 'professor' }); expect(await hashOf(email)).not.toContain(password);
+    process.env.OWNER_EMAIL = 'owner@campus.test'; await tellOwner(email); delete process.env.OWNER_EMAIL;
+    expect(inbox[1]).toMatchObject({ subject: `New login: ${email}` }); expect([inbox[1].to].flat()[0]!.text).toBe('owner@campus.test'); expect(`${inbox[1].text}${inbox[1].html}`).not.toContain(password);
+    await sql`insert into app.users ${sql({ name: 'Admin', email: 'admin@campus.test', role: 'admin' })}`; await tellOwner(email); expect([inbox[2].to].flat()[0]!.text).toBe('admin@campus.test');
+  });
+  it('gives a new password only until the first sign-in, and never touches an account in use', async () => {
+    const [{ giveLogin }, { checkPassword }] = await load3(), email = 'new@campus.test';
+    await giveLogin(email); await giveLogin(email); expect(await checkPassword(passwordIn(inbox[0]), await hashOf(email))).toBe(false); expect(await checkPassword(passwordIn(inbox[1]), await hashOf(email))).toBe(true);
+    await sql`update app.users set last_login_at = now() where email = ${email}`; const before = await hashOf(email);
+    expect(await giveLogin(email)).toBe(false); expect(await hashOf(email)).toBe(before); expect(inbox[2].subject).toBe('You already have a login'); expect(inbox[2].text).toMatch(/\/welcome\/\S+/); expect(inbox[2].text).not.toContain('Password:');
+    await sql`update app.users set active = false where email = ${email}`; expect(await giveLogin(email)).toBe(false); expect(inbox[3].subject).toBe('Your login is switched off'); expect(inbox[3].text).not.toContain('/welcome/');
+  });
+  it('leaves nothing behind when the address refuses the email', async () => {
+    const [{ giveLogin }] = await load3(); behave = () => Object.assign(new Error('no such user'), { responseCode: 550 });
+    await expect(giveLogin('typo@campus.test')).rejects.toThrow('did not accept'); expect(await sql`select 1 from app.users where email = 'typo@campus.test'`).toHaveLength(0);
+  });
+  it('keeps such a professor practising until the administrator allows emails to students', async () => {
+    await marks.importMarks(user, id, input()); await sql`update app.users set practice_since = now() where id = ${user.id}`;
+    const c = await load(), what = { kind: 'exam' as const, examId: c.exams[0].id, sectionId: null, everyone: false }, seen = (await sends.planFor(sql, c, what))!; expect(seen.practice).toBe(true);
+    await go(await send()); expect(inbox.length).toBeGreaterThan(0); expect(inbox.every(m => [m.to].flat()[0]!.text === user.email)).toBe(true);
+    // Allowed in between: a page that still says "practice" must not reach a student.
+    await sql`update app.users set practice_since = null where id = ${user.id}`;
+    await expect(sends.startSend(user, id, { ...what, requestId: randomUUID(), fingerprint: seen.fingerprint, leaveOut: true })).rejects.toThrow('Something changed'); expect((await sends.planFor(sql, await load(), what))!.practice).toBe(false);
+  });
+});

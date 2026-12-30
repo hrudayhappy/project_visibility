@@ -28,7 +28,7 @@ export function Settings({ course, members, me }: { course: C; members: Member[]
 function AddPerson({ courseId, onClose }: { courseId: string; onClose: () => void }) {
   const { busy, error, act } = useAct(), toast = useToast(), [email, setEmail] = useState('');
   return <Dialog title="Add a professor" sub="They can do everything you can in this course." onClose={onClose} locked={busy} footer={<><button className="btn" form="person" disabled={busy}>Add</button><button className="btn light" onClick={onClose}>Cancel</button></>}>
-    <form id="person" className="stack" onSubmit={e => { e.preventDefault(); void act(() => addCoProfessor({ courseId, email }), () => { toast('Professor added'); onClose(); }); }}><Field label="Email" hint="The address they sign in with"><input className="input" type="email" required autoFocus value={email} onChange={e => setEmail(e.target.value)} /></Field><ErrorText>{error}</ErrorText></form></Dialog>;
+    <form id="person" className="stack" onSubmit={e => { e.preventDefault(); void act(() => addCoProfessor({ courseId, email }), () => { toast('Professor added'); onClose(); }); }}><Field label="Email" hint="The address they sign in with"><input className="input" type="email" required data-first value={email} onChange={e => setEmail(e.target.value)} /></Field><ErrorText>{error}</ErrorText></form></Dialog>;
 }
 
 function Erase({ course, onClose }: { course: C; onClose: () => void }) {

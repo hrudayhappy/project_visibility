@@ -32,11 +32,11 @@ export function passwordProblem(p: string) {
   return null;
 }
 
-async function tooMany(keys: [string, number][]) {
+async function tooMany(keys: [string, number][], within = '15 minutes', say = 'Too many attempts. Wait 15 minutes and try again.') {
   const sql = db();
   for (const [key, limit] of keys) {
-    const [{ n }] = await sql`select count(*)::int as n from app.login_attempts where key = ${key} and at > now() - interval '15 minutes'`;
-    if (n >= limit) throw new Problem('Too many attempts. Wait 15 minutes and try again.');
+    const [{ n }] = await sql`select count(*)::int as n from app.login_attempts where key = ${key} and at > now() - ${within}::interval`;
+    if (n >= limit) throw new Problem(say);
   }
 }
 const note = (keys: [string, number][]) => db()`insert into app.login_attempts ${db()(keys.map(([key]) => ({ key })))}`;
@@ -62,7 +62,8 @@ export async function signIn(email: string, password: string) {
   const keys = await attemptKeys('in', email);
   await tooMany(keys);
   const [u] = await db()`select id, password_hash, active from app.users where lower(email) = ${email.toLowerCase()}`;
-  const right = await checkPassword(password, u?.password_hash ?? null);
+  // A password copied out of an email often brings a space along.
+  const stored = u?.password_hash ?? null, right = await checkPassword(password, stored) || (password !== password.trim() && await checkPassword(password.trim(), stored));
   if (!right || !u.active) { await note(keys); throw new Problem('That email and password do not match an account.'); }
   await startSession(u.id);
 }
@@ -106,4 +107,10 @@ export async function useLinkToSetPassword(token: string, password: string) {
 export async function limitResets(email: string) {
   const [[both], [person], [place]] = await attemptKeys('reset', email), keys: [string, number][] = [[both, 3], [person, 6], [place, 60]];
   await tooMany(keys); await note(keys);
+}
+/** Anyone can ask for a login, so the whole site gives out 80 a day at most. That also keeps the mailbox free for marks. */
+export async function limitLogins(email: string) {
+  const [[both], [person], [place]] = await attemptKeys('login', email), keys: [string, number][] = [[both, 3], [person, 4], [place, 40]], all: [string, number][] = [['login:all', 80]];
+  await tooMany(keys); await tooMany(all, '1 day', 'Many people asked for a login today. Try again tomorrow, or ask the person who runs the platform.');
+  await note([...keys, ...all]);
 }

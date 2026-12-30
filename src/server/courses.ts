@@ -19,12 +19,12 @@ export async function loadCourse(sql: Sql, id: string): Promise<Course | null> {
     sql`select id, name, max, weight, group_id from app.exams where course_id = ${id} order by position, name`,
     sql`select id, name, best from app.groups where course_id = ${id} order by name`,
     sql`select m.exam_id, m.student_id, m.status, m.value from app.marks m join app.students s on s.id = m.student_id where m.course_id = ${id} and s.active`,
-    sql`select u.name from app.course_members m join app.users u on u.id = m.user_id where m.course_id = ${id} and m.role = 'professor' order by m.added_at`,
+    sql`select u.name, u.practice_since from app.course_members m join app.users u on u.id = m.user_id where m.course_id = ${id} and m.role = 'professor' order by m.added_at`,
   ]);
   const by: Course['marks'] = Object.fromEntries(exams.map(e => [e.id, {}]));
   for (const m of marks) by[m.exam_id][m.student_id] = (m.status === 'mark' ? m.value : m.status === 'absent' ? 'AB' : 'EX') as Mark;
   return {
-    id: c.id, name: c.name, batch: c.batch, academicYear: c.academic_year, term: c.term, rev: c.rev, closed: !!c.closed_at, professors: professors.map(p => p.name),
+    id: c.id, name: c.name, batch: c.batch, academicYear: c.academic_year, term: c.term, rev: c.rev, closed: !!c.closed_at, professors: professors.map(p => p.name), practiceOnly: professors.some(p => p.practice_since),
     sections: sections.map(s => ({ id: s.id, name: s.name })),
     students: students.map(s => ({ id: s.id, sectionId: s.section_id, roll: s.roll, name: s.name, email: s.email })),
     exams: exams.map(e => ({ id: e.id, name: e.name, max: e.max, weight: e.weight, groupId: e.group_id })),

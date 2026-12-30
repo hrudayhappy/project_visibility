@@ -16,6 +16,8 @@ export const env = {
   get cronSecret() { return get('CRON_SECRET'); },
   get backupKey() { return get('BACKUP_KEY'); },
   get backupTo() { return get('BACKUP_TO') ?? get('MAIL_USER'); },
+  /** Who hears about every login that is given out. Without it, the administrators do. */
+  get ownerEmail() { return get('OWNER_EMAIL'); },
   mail: {
     get user() { return get('MAIL_USER'); },
     /** Google shows app passwords in groups of four; the spaces are not part of them. */

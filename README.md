@@ -14,7 +14,7 @@ Professors enter marks or drop in the sheet they already keep, see how the class
 | **Export and archive** | The institute's own results sheet, with its logo, as Excel or PDF. Finished courses stay in the archive. |
 | **Guide** | A few tips play on the first visit to a page. "Guide" in the side bar plays them again. |
 
-There is one kind of login, the professor's. A teaching assistant who helps uses it too, so share it only with someone you trust. An administrator creates the accounts and cannot open any course.
+There is one kind of login, the professor's. A teaching assistant who helps uses it too, so share it only with someone you trust. A professor gets one by pressing **Get your login** on the sign-in page and typing their email address, or an administrator adds them. The administrator cannot open any course.
 
 ## Put it online
 
@@ -24,8 +24,8 @@ You need three free accounts: [Supabase](https://supabase.com) for the database,
 2. **Mailbox.** On the Gmail account turn on 2-Step Verification, then create an [app password](https://myaccount.google.com/apppasswords).
 3. **Site.** In Vercel import this repository and add the environment variables below before the first deploy. The tables are created during the deploy.
 4. **First account.** Open the site, go to `/start`, and enter your `BACKUP_KEY` as the setup code. This page works once, while there are no accounts.
-5. **Professors.** Under **People**, add a professor. They get an email with a link to choose a password.
-6. **Practise.** Until `MAIL_LIVE` is `yes`, every marks email goes to whoever pressed send, never to a student. When you are happy, set it to `yes` and redeploy.
+5. **Professors.** A professor presses **Get your login** on the sign-in page and receives their login details by email. `OWNER_EMAIL` is told who it was, never the password. You can also add a professor yourself under **People**.
+6. **Practise.** Until `MAIL_LIVE` is `yes`, every marks email goes to whoever pressed send, never to a student. When you are happy, set it to `yes` and redeploy. A professor who got their login on the sign-in page keeps practising until you press **Allow emails to students** beside their name under **People**, so a stranger can never write to students.
 
 | Variable | What to put there |
 | --- | --- |
@@ -36,6 +36,7 @@ You need three free accounts: [Supabase](https://supabase.com) for the database,
 | `MAIL_LIVE` | `no` to practise, `yes` to email students |
 | `CRON_SECRET` | A long random text. It protects the nightly job. |
 | `BACKUP_KEY` | Another long random text. It locks the backups. **Keep a copy: nothing opens a backup without it.** |
+| `OWNER_EMAIL` | Optional. Who is told by email about every new login, otherwise every administrator. |
 | `SETUP_CODE` | Optional. A separate phrase for creating the first account, otherwise `BACKUP_KEY`. |
 | `EMAIL_DOMAIN` | Optional, `iiml.ac.in` unless changed |
 | `MAIL_DAILY_LIMIT` | Optional, 450. A send that reaches it pauses and carries on later. |
