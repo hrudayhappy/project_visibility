@@ -23,7 +23,7 @@ const inWords = (code: string) => (code === 'AB' ? 'absent' : code === 'EX' ? 'e
 
 export function makePlan(c: Course, professors: string[], last: LastSent, input: PlanInput): Plan | null {
   const blocked: string[] = [];
-  if (c.closed) blocked.push('This course is closed. Reopen it in Settings to send mails.');
+  if (c.closed) blocked.push('This course is closed. Reopen it in Settings to send emails.');
   const bad = c.students.filter(s => !isEmail(s.email));
   if (bad.length) blocked.push(`${bad[0].name} has no valid email address${bad.length > 1 ? `, and neither do ${bad.length - 1} others` : ''}. Fix it under Students.`);
   const who = studentsIn(c, input.kind === 'exam' ? input.sectionId : null);
@@ -54,7 +54,7 @@ export function makePlan(c: Course, professors: string[], last: LastSent, input:
   }
 
   const cum = cumulative(c), values = [...cum.by.values()].map(s => s.score).filter(isNum).sort((a, b) => a - b);
-  if (!cum.included.length) blocked.push('No exam has an entry for every student yet, so there is no standing to send.');
+  if (!cum.included.length) blocked.push('No component has an entry for every student yet, so there is no standing to send.');
   if (totalWeight(c) > 100) blocked.push('The weightages add up to more than 100. Fix them on the Marks page.');
   const value = (s: Student) => { const st = cum.by.get(s.id)!; return `${st.earned}/${st.outOf}`; };
   const recipients = cum.included.length ? c.students.filter(s => input.everyone || last[s.id] !== value(s)) : [];

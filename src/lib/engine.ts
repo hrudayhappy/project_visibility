@@ -58,16 +58,18 @@ export function stats(values: Iterable<Mark | null | undefined>): Stats | null {
   return { n, mean, median, sd, min: a[0], max: a[n - 1] };
 }
 
-export interface Bins { step: number; counts: number[]; at: (v: number) => number }
+export interface Bins { from: number; step: number; counts: number[]; at: (v: number) => number }
 
-/** Equal bars from 0 to the maximum. A full mark falls in the last bar. */
-export function bins(values: Iterable<Mark | null | undefined>, max: number, most = 12): Bins {
-  const step = [0.1, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100].find(s => max / s <= most) ?? max / 10;
-  const size = Math.max(1, Math.ceil(max / step - 1e-9));
-  const at = (v: number) => Math.min(size - 1, Math.max(0, Math.floor(v / step + 1e-9)));
+/** Equal bars up to the maximum. A full mark falls in the last bar. With `close`, empty bars at the low end are left out, so a high-scoring class still fills the picture. */
+export function bins(values: Iterable<Mark | null | undefined>, max: number, most = 12, close = false): Bins {
+  const all = [...values].filter(isNum), low = close && all.length ? Math.min(...all) : 0;
+  const start = (s: number) => Math.max(0, Math.floor(low / s + 1e-9) - 1) * s;
+  const step = [0.1, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100].find(s => (max - start(s)) / s <= most + 1e-9) ?? max / 10, from = round(start(step), 6);
+  const size = Math.max(1, Math.ceil((max - from) / step - 1e-9));
+  const at = (v: number) => Math.min(size - 1, Math.max(0, Math.floor((v - from) / step + 1e-9)));
   const counts: number[] = Array(size).fill(0);
-  for (const v of values) if (isNum(v)) counts[at(v)]++;
-  return { step, counts, at };
+  for (const v of all) counts[at(v)]++;
+  return { from, step, counts, at };
 }
 
 export interface Ranked { id: string; value: number; rank: number }
@@ -87,6 +89,9 @@ export function bottom(entries: { id: string; value: Mark | null | undefined }[]
   const cut = a[Math.min(a.length, Math.max(1, Math.ceil(percent / 100 * a.length - 1e-9))) - 1].value;
   return new Set(a.filter(e => e.value <= cut + EPS).map(e => e.id));
 }
+
+/** The value that a share `q` of a sorted list is at or below, in Excel's way (PERCENTILE.INC). */
+export const quantile = (sorted: number[], q: number) => { const i = (sorted.length - 1) * q, lo = Math.floor(i); return sorted[lo] + (sorted[Math.min(lo + 1, sorted.length - 1)] - sorted[lo]) * (i - lo); };
 
 export const markOf = (c: Pick<Course, 'marks'>, examId: string, studentId: string): Mark | null => c.marks[examId]?.[studentId] ?? null;
 export const studentsIn = (c: Course, sectionId?: string | null) => (sectionId ? c.students.filter(s => s.sectionId === sectionId) : c.students);
@@ -191,6 +196,33 @@ export function repeatedLows(c: Course, sectionId: string | null, percent: numbe
     if (!entries.some(e => e.value != null)) continue;
     const low = bottom(entries, percent);
     for (const e of entries) if (low.has(e.id) || e.value === 'AB') out.set(e.id, [...(out.get(e.id) ?? []), exam.name]);
+  }
+  return out;
+}
+
+export interface Odd { examId: string; studentId: string; mark: number; why: string }
+/**
+ * Marks that look like a slip of the finger: far from everyone else's, or nothing like the same
+ * student's other marks. Each mark is held against the class without it, so that one very wrong
+ * entry cannot hide itself. Only ever a question, never a correction.
+ */
+export function oddMarks(c: Pick<Course, 'exams' | 'marks'>): Odd[] {
+  const out: Odd[] = [], z = new Map<string, Map<string, number>>(), means = new Map<string, number>();
+  for (const e of c.exams) {
+    const all = Object.entries(c.marks[e.id] ?? {}).filter((x): x is [string, number] => isNum(x[1])), n = all.length;
+    if (n < 12) continue;
+    const sum = all.reduce((t, [, v]) => t + v, 0), squares = all.reduce((t, [, v]) => t + v * v, 0);
+    means.set(e.id, sum / n);
+    z.set(e.id, new Map(all.map(([id, v]) => {
+      const mean = (sum - v) / (n - 1), sd = Math.sqrt(Math.max(0, (squares - v * v) / (n - 1) - mean * mean));
+      return [id, (v - mean) / Math.max(sd, e.max * .04)];
+    })));
+  }
+  for (const [examId, scores] of z) for (const [studentId, me] of scores) {
+    const others = [...z].flatMap(([id, m]) => (id !== examId && m.has(studentId) ? [m.get(studentId)!] : [])), usual = others.length > 1 ? others.reduce((a, b) => a + b, 0) / others.length : null;
+    const mark = c.marks[examId][studentId] as number;
+    if (Math.abs(me) >= 3.6) out.push({ examId, studentId, mark, why: `The rest of the class averages ${fmt(means.get(examId)!)}.` });
+    else if (usual != null && Math.abs(me) >= 1.8 && Math.abs(me - usual) >= 3.4) out.push({ examId, studentId, mark, why: `That is far ${me < usual ? 'below' : 'above'} this student’s other marks.` });
   }
   return out;
 }

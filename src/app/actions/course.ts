@@ -15,9 +15,6 @@ const id = z.uuid(), label = (what: string, max = 80) => z.string().trim().min(1
 const listed = z.object({ roll: z.string().trim().min(1).max(30), name: z.string().trim().min(1).max(120), section: z.string().trim().max(20), email: z.string().trim().max(254) });
 const maximum = z.number('Enter the maximum marks.').positive('The maximum must be more than 0.').max(10000).multipleOf(0.0001), weight = z.number('Enter the weightage.').min(0, 'The weightage cannot be below 0.').max(100, 'The weightage cannot be above 100.').multipleOf(0.0001);
 
-export async function addCourse(input: unknown) {
-  return run(z.object({ name: label('the course name', 120), batch: z.string().trim().max(80), academicYear: z.string().trim().max(20), term: z.string().trim().max(30), sections: z.array(z.string().trim().max(20)).max(30), students: z.array(listed).max(2000) }), input, async (d, user) => createCourse(user, d));
-}
 export async function addSample() {
   return run(z.undefined(), undefined, async (_, user) => sampleCourse(user));
 }
@@ -29,21 +26,27 @@ export async function saveMarks(input: unknown) {
 const cell = z.string().max(300), column = z.object({ i: z.number().int(), name: z.string().max(300), kind: z.string().max(10), hint: z.number().nullable() });
 const sheetShape = z.object({
   tab: z.string().max(100), hasTotal: z.boolean(), info: z.record(z.string(), z.string().max(500)), columns: z.array(column).max(250), markColumns: z.array(column).max(100),
-  rows: z.array(z.object({ line: z.number().int(), roll: cell, name: cell, section: cell, email: cell, total: cell, cells: z.record(z.string(), cell) })).max(5000),
+  rows: z.array(z.object({ line: z.number().int(), at: cell.optional(), roll: cell, name: cell, section: cell, email: cell, total: cell, cells: z.record(z.string(), cell) })).max(5000),
 });
+const uploaded = {
+  fileName: z.string().max(260), sheet: sheetShape,
+  choices: z.record(z.string(), z.object({ on: z.boolean(), examId: id.nullable(), name: z.string().trim().max(80), max: maximum.nullable(), weight: weight.nullable() })),
+  fix: z.object({ value: z.record(z.string(), z.string().max(40)), assign: z.record(z.string(), z.string().max(40)), pick: z.record(z.string(), z.number()), ok: z.record(z.string(), z.literal(true)), missing: z.record(z.string(), z.enum(['AB', 'leave'])) }),
+};
 export async function uploadMarks(input: unknown) {
-  return run(z.object({
-    courseId: id, sectionId: id.nullable(), fileName: z.string().max(260), sheet: sheetShape,
-    choices: z.record(z.string(), z.object({ on: z.boolean(), examId: id.nullable(), name: z.string().trim().max(80), max: maximum.nullable(), weight: weight.nullable() })),
-    fix: z.object({ value: z.record(z.string(), z.string().max(40)), assign: z.record(z.string(), z.string().max(40)), pick: z.record(z.string(), z.number()), ok: z.record(z.string(), z.literal(true)), missing: z.record(z.string(), z.enum(['AB', 'leave'])) }),
-  }), input, async (d, user) => { const out = await importMarks(user, d.courseId, { ...d, sheet: d.sheet as unknown as Sheet }); refresh(); return out; });
+  return run(z.object({ courseId: id, sectionId: id.nullable(), ...uploaded }), input, async (d, user) => { const out = await importMarks(user, d.courseId, { ...d, sheet: d.sheet as unknown as Sheet }); refresh(); return out; });
+}
+/** One sheet makes the course, its sections, its class list and the marks that are already in it. Either all of it is saved, or none. */
+export async function addCourse(input: unknown) {
+  return run(z.object({ name: label('the course name', 120), batch: z.string().trim().max(80), academicYear: z.string().trim().max(20), term: z.string().trim().max(30), sections: z.array(z.string().trim().max(20)).max(30), students: z.array(listed).max(2000), upload: z.object(uploaded).nullish() }), input,
+    async (d, user) => createCourse(user, { ...d, upload: d.upload && { ...d.upload, sheet: d.upload.sheet as unknown as Sheet } }));
 }
 
-const examShape = z.object({ courseId: id, name: label('the exam name'), max: maximum, weight });
+const examShape = z.object({ courseId: id, name: label('the component name'), max: maximum, weight });
 export async function addExam(input: unknown) {
   return run(examShape, input, async (d, user) => {
     await change(user, d.courseId, 'marks', async (tx, c) => {
-      if (c.exams.some(e => e.name.toLowerCase() === d.name.toLowerCase())) throw new Problem(`There is already an exam called ${d.name}.`);
+      if (c.exams.some(e => e.name.toLowerCase() === d.name.toLowerCase())) throw new Problem(`There is already a component called ${d.name}.`);
       await tx`insert into app.exams ${tx({ course_id: d.courseId, name: d.name, max: d.max, weight: d.weight, position: c.exams.length })}`;
     }, { log: `Added ${d.name}, out of ${d.max}, weightage ${d.weight}` });
     refresh();
@@ -53,8 +56,8 @@ export async function editExam(input: unknown) {
   return run(examShape.extend({ examId: id }), input, async (d, user) => {
     await change(user, d.courseId, 'own', async (tx, c) => {
       const exam = c.exams.find(e => e.id === d.examId);
-      if (!exam) throw new Problem('That exam no longer exists.');
-      if (c.exams.some(e => e.id !== d.examId && e.name.toLowerCase() === d.name.toLowerCase())) throw new Problem(`There is already an exam called ${d.name}.`);
+      if (!exam) throw new Problem('That component no longer exists.');
+      if (c.exams.some(e => e.id !== d.examId && e.name.toLowerCase() === d.name.toLowerCase())) throw new Problem(`There is already a component called ${d.name}.`);
       await tx`update app.exams set name = ${d.name}, max = ${d.max}, weight = ${d.weight} where id = ${d.examId}`;
       // Exams that compete for the same slots have to be worth the same.
       if (exam.groupId) await tx`update app.exams set weight = ${d.weight} where group_id = ${exam.groupId}`;
@@ -83,7 +86,7 @@ export async function saveGroup(input: unknown) {
     await change(user, d.courseId, 'own', async (tx, c) => {
       const exams = c.exams.filter(e => d.examIds.includes(e.id));
       if (exams.length !== new Set(d.examIds).size) throw new Problem('One of those exams no longer exists.');
-      if (exams.some(e => e.groupId && e.groupId !== d.groupId)) throw new Problem('An exam can only be in one "best of" rule.');
+      if (exams.some(e => e.groupId && e.groupId !== d.groupId)) throw new Problem('A component can only be in one "best of" rule.');
       if (d.best >= exams.length) throw new Problem(`Choose fewer than ${exams.length}, or all of them count anyway.`);
       if (new Set(exams.map(e => e.weight)).size > 1) throw new Problem('These exams have different weightages. Give them the same weightage first.');
       const gid = d.groupId ?? (await tx`insert into app.groups ${tx({ course_id: d.courseId, name: d.name, best: d.best })} returning id`)[0].id;

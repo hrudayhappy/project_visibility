@@ -1,4 +1,4 @@
-// The whole journey, as the people who use it would walk it: administrator, professor, TA.
+// The whole journey, as the people who use it would walk it: administrator, professor, and the student who gets the email.
 import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import * as X from '@e965/xlsx';
@@ -15,6 +15,8 @@ const book = (rows: (string | number | null)[][], head: string[]) => {
 const roster = (marks: (i: number) => (string | number | null)[] = () => []) => names.map((n, i) => [i + 1, roll(i), n, i < 4 ? 'D' : 'E', ...marks(i)]);
 async function signIn(page: Page, email: string) { await page.goto('/login'); await page.getByLabel('Email').fill(email); await page.getByLabel('Password').fill('a long password'); await page.getByRole('button', { name: 'Sign in' }).click(); await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible(); }
 let course = '';
+// The guide plays by itself on a first visit. One test looks at it, and the others keep it out of the way.
+test.beforeEach(async ({ page }, info) => { if (!info.title.includes('guide')) await page.addInitScript(() => localStorage.setItem('guide:off', '1')); });
 
 // Each part starts from what the one before it left behind.
 test.describe.configure({ mode: 'serial' });
@@ -36,15 +38,14 @@ test('the professor adds a course from the class sheet', async ({ page }) => {
   await signIn(page, 'prof@platform.test'); await page.getByRole('link', { name: 'Add course' }).click(); await shot(page, '05-new');
   await page.locator('input[type=file]').setInputFiles(book(roster(() => [null, null]), ['Quiz 1', 'Total']));
   await expect(page.getByLabel('Course name')).toHaveValue('Quantitative Methods-I'); await expect(page.getByText('Section D, 4 students')).toBeVisible(); await shot(page, '06-new-read');
-  await page.getByRole('button', { name: 'Add course with 8 students' }).click(); await expect(page.getByText('8 students ready for marks')).toBeVisible();
+  await page.waitForTimeout(700); await page.getByRole('button', { name: 'Add course with 8 students' }).click(); await expect(page.getByText('8 students ready for marks')).toBeVisible();
   course = page.url().match(/courses\/([0-9a-f-]+)/)![1];
 });
 
 test('an upload stops at every mistake, then saves', async ({ page }) => {
   await signIn(page, 'prof@platform.test'); await page.goto(`/courses/${course}`); await page.getByRole('button', { name: 'Upload spreadsheet' }).click(); await shot(page, '07-upload');
   await page.locator('dialog input[type=file]').setInputFiles(book(roster(i => [i === 0 ? 21 : i === 1 ? null : 10 + i, 30 + i]), ['Quiz 1 (20)', 'Mid Term']));
-  const dialog = page.getByRole('dialog'), check = dialog.getByRole('button', { name: 'Check the marks' }); await expect(check).toBeDisabled();
-  const max = dialog.getByLabel('Maximum marks'), weight = dialog.getByLabel('Weightage'); await max.nth(0).fill('20'); await weight.nth(0).fill('10'); await max.nth(1).fill('40'); await weight.nth(1).fill('30'); await shot(page, '08-columns');
+  const dialog = page.getByRole('dialog'), check = dialog.getByRole('button', { name: 'Check the marks' }); await expect(check).toBeDisabled(); await expect(dialog.getByLabel('Maximum marks for Quiz 1')).toHaveValue('20'); await dialog.getByLabel('Weightage for Quiz 1').fill('10'); await dialog.getByLabel('Maximum marks for Mid Term').fill('40'); await dialog.getByLabel('Weightage for Mid Term').fill('30'); await shot(page, '08-columns');
   await check.click(); await expect(dialog.getByRole('heading', { name: '2 things to settle' })).toBeVisible(); await expect(dialog.getByRole('button', { name: /^Save/ })).toBeDisabled(); await shot(page, '09-settle');
   const open = dialog.locator('.issue.open'); await open.filter({ hasText: 'above the maximum' }).getByLabel('Mark').fill('12'); await open.filter({ hasText: 'above the maximum' }).getByRole('button', { name: 'Use' }).click();
   await open.filter({ hasText: 'no mark in the sheet' }).getByRole('button', { name: 'Absent' }).click(); await dialog.getByRole('button', { name: 'Save 16 marks' }).click();
@@ -65,23 +66,28 @@ test('typing in the grid saves by itself, and refuses what is not a mark', async
   const [pdf] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click().then(() => page.getByRole('button', { name: 'PDF' }).click())]); expect(pdf.suggestedFilename()).toBe('Quantitative Methods-I marks.pdf'); if (process.env.SHOTS) await pdf.saveAs(`${process.env.SHOTS}/marks.pdf`);
 });
 
-test('mails go out once, to the right people, and a correction to one', async ({ page }) => {
-  await clear(); await signIn(page, 'prof@platform.test'); await page.goto(`/courses/${course}/send`); await page.getByRole('link', { name: 'Quiz 1' }).click();
-  await expect(page.getByRole('heading', { name: '8 students will get a mail' })).toBeVisible(); const go = page.getByRole('button', { name: 'Send to 8 students' }); await expect(go).toBeDisabled(); await page.getByLabel('These match my sheet').check(); await shot(page, '10-send');
-  await go.click(); await expect(page.getByRole('heading', { name: '8 mails sent' })).toBeVisible(); await shot(page, '11-sent');
+test('emails go out once, to the right people, and a correction to one', async ({ page }) => {
+  await clear(); await signIn(page, 'prof@platform.test'); await page.goto(`/courses/${course}/send`); await page.getByRole('button', { name: /^Quiz 1/ }).click();
+  await expect(page.getByRole('heading', { name: '8 students will get an email' })).toBeVisible(); const go = page.getByRole('button', { name: 'Send to 8 students' }); await expect(go).toBeDisabled(); await page.getByLabel('These match my sheet').check(); await shot(page, '10-send');
+  await go.click(); await expect(page.getByRole('heading', { name: '8 emails sent' })).toBeVisible(); await shot(page, '11-sent');
   let mails = await box(); expect(mails.map(m => m.to).sort()).toEqual(names.map((_, i) => `pgp9000${i + 1}@students.test`)); expect(mails.find(m => m.to.includes('90003'))!.text).toContain('Your Quiz 1 mark is 14.5 out of 20'); expect(mails.every(m => m.replyTo!.includes('prof@platform.test'))).toBe(true);
   await page.goto(`/courses/${course}`); await page.getByLabel('Quiz 1, CHITRA S').fill('15'); await page.keyboard.press('Enter'); await page.waitForTimeout(800); await clear();
-  await page.goto(`/courses/${course}/send`); await page.getByRole('link', { name: 'Quiz 1' }).click(); await expect(page.getByRole('heading', { name: '1 corrected mark to send' })).toBeVisible(); await page.getByLabel('These match my sheet').check(); await page.getByRole('button', { name: 'Send to 1 student' }).click(); await expect(page.getByRole('heading', { name: '1 mail sent' })).toBeVisible();
-  mails = await box(); expect(mails).toHaveLength(1); expect(mails[0].text).toContain('An earlier mail said 14.5 out of 20');
-  await clear(); await page.goto(`/courses/${course}/send?exam=standing`); await page.getByLabel('These match my sheet').check(); await shot(page, '12-standing'); await page.getByRole('button', { name: 'Send to 8 students' }).click(); await expect(page.getByRole('heading', { name: '8 mails sent' })).toBeVisible(); expect((await box())[0].subject).toBe('Quantitative Methods-I: where you stand so far');
+  await page.goto(`/courses/${course}/send`); await page.getByRole('button', { name: /^Quiz 1/ }).click(); await expect(page.getByRole('heading', { name: '1 corrected mark to send' })).toBeVisible(); await page.getByLabel('These match my sheet').check(); await page.getByRole('button', { name: 'Send to 1 student' }).click(); await expect(page.getByRole('heading', { name: '1 email sent' })).toBeVisible();
+  mails = await box(); expect(mails).toHaveLength(1); expect(mails[0].text).toContain('An earlier email said 14.5 out of 20');
+  await clear(); await page.goto(`/courses/${course}/send?exam=standing`); await page.getByLabel('These match my sheet').check(); await shot(page, '12-standing'); await page.getByRole('button', { name: 'Send to 8 students' }).click(); await expect(page.getByRole('heading', { name: '8 emails sent' })).toBeVisible(); expect((await box())[0].subject).toBe('Quantitative Methods-I: where you stand so far');
 });
 
-test('a TA can enter marks and send them, and nothing more', async ({ page }) => {
-  await signIn(page, 'prof@platform.test'); await page.goto(`/courses/${course}/settings`); await page.getByRole('button', { name: 'Invite a TA' }).click(); await page.getByLabel('Name', { exact: true }).fill('Tara'); await page.getByRole('dialog').getByLabel('Email').fill('ta@platform.test'); await page.getByRole('button', { name: 'Give access' }).click();
-  const link = await page.getByRole('textbox', { name: 'Sign-in link' }).inputValue(); await page.getByRole('button', { name: 'Done' }).click(); await shot(page, '13-settings'); await page.getByRole('button', { name: 'Sign out' }).click(); await expect(page).toHaveURL(/login/);
-  await page.goto(link); await page.getByLabel('Choose a password').fill('a long password'); await page.getByRole('button', { name: 'Save and open' }).click(); await page.getByRole('link', { name: 'Quantitative Methods-I' }).click();
-  await expect(page.getByLabel('Quiz 1, ASHA RAO')).toBeVisible(); await expect(page.getByText('Total so far')).toHaveCount(0); await expect(page.getByRole('link', { name: 'Statistics' })).toHaveCount(0);
-  for (const p of ['/statistics', '/students', '/settings']) { await page.goto(`/courses/${course}${p}`); await expect(page.getByText('Nothing here')).toBeVisible(); }
+test('one sheet sets up a whole course, slips and all, and the guide shows the way', async ({ page }) => {
+  await signIn(page, 'prof@platform.test'); await page.goto('/courses/new'); const guide = page.getByRole('dialog', { name: 'Guide' }); await expect(guide.getByText('Drop your Excel sheet here.')).toBeVisible(); await page.keyboard.press('Escape'); await expect(guide).toHaveCount(0);
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download a sample sheet' }).click()]);
+  await page.locator('input[type=file]').setInputFiles({ name: file.suggestedFilename(), mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: fs.readFileSync(await file.path()) });
+  await expect(page.getByRole('heading', { name: 'Reading your sheet' })).toBeVisible(); await expect(page.getByRole('heading', { name: 'Is this right?' })).toBeVisible();
+  await expect(page.getByLabel('Maximum marks for Project')).toHaveValue('25'); await expect(page.getByLabel('Weightage for Project')).toHaveValue('25'); await expect(page.getByText('have no marks yet')).toBeVisible();
+  await page.getByRole('button', { name: 'Check the marks' }).click(); await expect(page.getByRole('heading', { name: '2 things to settle' })).toBeVisible(); await expect(page.getByRole('button', { name: /^Add course with/ })).toBeDisabled();
+  const open = page.locator('.issue.open'); await open.filter({ hasText: 'Is it typed correctly?' }).getByLabel('Mark').fill('11.5'); await open.filter({ hasText: 'Is it typed correctly?' }).getByRole('button', { name: 'Use' }).click(); await open.getByRole('button', { name: 'Absent' }).click();
+  await page.getByRole('button', { name: 'Add course with 192 marks' }).click(); await expect(page.getByText('192 marks saved and read back')).toBeVisible();
+  await expect(guide.getByText('This is your marksheet')).toBeVisible(); await guide.getByRole('button', { name: 'Next', exact: true }).click(); await expect(guide.getByText('New marks?')).toBeVisible(); await guide.getByRole('button', { name: 'Skip' }).click(); await expect(guide).toHaveCount(0);
+  await page.reload(); await expect(page.getByText('All marks saved')).toBeVisible(); await page.waitForTimeout(1300); await expect(guide).toHaveCount(0); await page.getByRole('button', { name: 'Guide' }).click(); await expect(guide.getByText('This is your marksheet')).toBeVisible(); await page.keyboard.press('Escape'); await expect(guide).toHaveCount(0);
 });
 
 test('nobody gets into a course that is not theirs', async ({ page, request }) => {
@@ -90,15 +96,15 @@ test('nobody gets into a course that is not theirs', async ({ page, request }) =
   await clear(); const night = await request.get('/api/nightly', { headers: { authorization: 'Bearer cron-secret-for-tests' } }); expect(night.status()).toBe(200); expect((await box())[0].files[0].name).toMatch(/\.backup$/);
 });
 
-test('the sample course shows statistics, practises mails, and closes into the archive', async ({ page }) => {
+test('the sample course shows statistics, practises emails, and closes into the archive', async ({ page }) => {
   await signIn(page, 'prof@platform.test'); await clear();
   // The sample is offered on an empty home page only, so this second professor has one.
   await page.getByRole('button', { name: 'Sign out' }).click(); await expect(page).toHaveURL(/login/); await signIn(page, 'admin@platform.test'); await page.getByRole('button', { name: 'Add professor' }).click(); await page.getByLabel('Name').fill('Prof. Two'); await page.getByLabel('Email').fill('two@platform.test'); await page.getByRole('dialog').getByRole('button', { name: 'Add professor' }).click(); const link = await page.getByRole('textbox', { name: 'Sign-in link' }).inputValue();
   await page.goto(link); await page.getByLabel('Choose a password').fill('a long password'); await page.getByRole('button', { name: 'Save and open' }).click(); await page.getByRole('button', { name: 'Open a sample course' }).click();
-  await expect(page.getByLabel('Quiz 1, ')).toHaveCount(128); await shot(page, '14-grid'); await page.goto('/'); await shot(page, '15-home'); await page.getByRole('link', { name: 'Sample: Marketing Management' }).click();
-  await page.getByRole('link', { name: 'Statistics' }).click(); await expect(page.getByText('Sections side by side')).toBeVisible(); await shot(page, '16-stats'); await page.getByRole('button', { name: 'Cumulative' }).click(); await shot(page, '17-stats-cum');
+  await expect(page.getByLabel(/^Quiz 1, /)).toHaveCount(128); await shot(page, '14-grid'); await page.goto('/'); await shot(page, '15-home'); await page.getByRole('link', { name: 'Sample: Marketing Management' }).click();
+  await page.getByRole('link', { name: 'Statistics' }).click(); await expect(page.getByText('Sections side by side')).toBeVisible(); await shot(page, '16-stats'); await page.getByRole('button', { name: 'Total so far' }).click(); await shot(page, '17-stats-cum');
   for (const type of ['PNG', 'JPEG']) { await page.getByRole('button', { name: 'Save' }).first().click(); const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: `${type} picture` }).click()]); if (process.env.SHOTS) await file.saveAs(`${process.env.SHOTS}/chart-${file.suggestedFilename()}`); }
-  await clear(); await page.getByRole('link', { name: 'Send out mails' }).click(); await page.getByLabel('These match my sheet').check(); await shot(page, '18-practice'); await page.getByRole('button', { name: 'Send the practice mails to me' }).click(); await expect(page.getByRole('heading', { name: /mails sent to you/ })).toBeVisible();
+  await clear(); await page.getByRole('link', { name: 'Send out emails' }).click(); await page.getByLabel('These match my sheet').check(); await shot(page, '18-practice'); await page.getByRole('button', { name: 'Send the practice emails to me' }).click(); await expect(page.getByRole('heading', { name: /emails sent to you/ })).toBeVisible();
   expect(new Set((await box()).map(m => m.to))).toEqual(new Set(['two@platform.test']));
   await page.getByRole('link', { name: 'Settings' }).click(); await page.getByRole('button', { name: 'Close the course' }).click(); await expect(page.getByText('This course is closed. Everything')).toBeVisible(); await page.getByRole('link', { name: 'Archive' }).click(); await expect(page.getByRole('link', { name: 'Sample: Marketing Management' })).toBeVisible(); await shot(page, '19-archive');
 });

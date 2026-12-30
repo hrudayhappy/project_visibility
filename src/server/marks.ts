@@ -1,6 +1,6 @@
 import 'server-only';
 import { type Course, type Mark, codeOf, emailFor, isEmail, isNum, markOf, parseMark, plural, rollKey, studentsIn } from '@/lib/engine';
-import { type ColumnChoice, type Fixes, type ListedStudent, type Sheet, checkMarks, columnProblems } from '@/lib/sheet';
+import { type ColumnChoice, type Fixes, type ListedStudent, type Sheet, checkMarks, columnProblems, draftCourse } from '@/lib/sheet';
 import type { User } from './auth';
 import { change } from './courses';
 import { db, type Tx } from './db';
@@ -44,26 +44,27 @@ export async function saveCells(user: User, courseId: string, changes: CellChang
 
 export interface ImportInput { sectionId: string | null; fileName: string; sheet: Sheet; choices: Record<number, ColumnChoice>; fix: Fixes }
 
-/** Runs every check again on the server's own class list. Saves the whole sheet, or nothing. */
+/** Runs every check of the upload again, against the class list `c`. Saves the whole sheet, or nothing. `idOf` turns a student of `c` into the stored one. */
+async function bringIn(tx: Tx, user: User, courseId: string, c: Course, input: ImportInput, idOf = (id: string) => id) {
+  const { sheet, choices } = input, scope = studentsIn(c, input.sectionId);
+  if (!scope.length) throw new Problem('There are no students in this section yet.');
+  const problems = columnProblems(sheet, choices, c);
+  if (problems.length) throw new Problem(problems[0]);
+  const checked = checkMarks(sheet, choices, c, scope, input.fix);
+  if (checked.open) throw new Problem(`${plural(checked.open, 'point')} in this sheet still ${checked.open > 1 ? 'need' : 'needs'} your answer. Nothing was saved.`);
+  if (!checked.values.length) throw new Problem('There are no marks to bring in from this sheet.');
+  const ids: Record<number, string> = {};
+  let position = c.exams.length;
+  for (const col of sheet.markColumns) {
+    const x = choices[col.i];
+    if (!x?.on) continue;
+    ids[col.i] = x.examId ?? (await tx`insert into app.exams ${tx({ course_id: courseId, name: x.name.trim(), max: x.max!, weight: x.weight!, position: position++ })} returning id`)[0].id;
+  }
+  await store(tx, courseId, user.id, checked.values.map(v => ({ examId: ids[v.column], studentId: idOf(v.studentId), mark: v.mark })));
+  return { saved: checked.values.length, students: checked.matched, exams: Object.keys(ids).length };
+}
 export async function importMarks(user: User, courseId: string, input: ImportInput) {
-  return change(user, courseId, 'marks', async (tx, c) => {
-    const { sheet, choices } = input, scope = studentsIn(c, input.sectionId);
-    if (!scope.length) throw new Problem('There are no students in this section yet.');
-    const problems = columnProblems(sheet, choices, c);
-    if (problems.length) throw new Problem(problems[0]);
-    const checked = checkMarks(sheet, choices, c, scope, input.fix);
-    if (checked.open) throw new Problem(`${plural(checked.open, 'point')} in this sheet still ${checked.open > 1 ? 'need' : 'needs'} your answer. Nothing was saved.`);
-    if (!checked.values.length) throw new Problem('There are no marks to bring in from this sheet.');
-    const ids: Record<number, string> = {};
-    let position = c.exams.length;
-    for (const col of sheet.markColumns) {
-      const x = choices[col.i];
-      if (!x?.on) continue;
-      ids[col.i] = x.examId ?? (await tx`insert into app.exams ${tx({ course_id: courseId, name: x.name.trim(), max: x.max!, weight: x.weight!, position: position++ })} returning id`)[0].id;
-    }
-    await store(tx, courseId, user.id, checked.values.map(v => ({ examId: ids[v.column], studentId: v.studentId, mark: v.mark })));
-    return { saved: checked.values.length, students: checked.matched, exams: Object.keys(ids).length };
-  }, { source: `upload of ${input.fileName.slice(0, 120)}`, log: `Uploaded marks from ${input.fileName.slice(0, 120)}` });
+  return change(user, courseId, 'marks', (tx, c) => bringIn(tx, user, courseId, c, input), { source: `upload of ${input.fileName.slice(0, 120)}`, log: `Uploaded marks from ${input.fileName.slice(0, 120)}` });
 }
 
 /** Adds students, and any section they name that does not exist yet. Existing students are left alone. */
@@ -86,7 +87,7 @@ export async function addStudents(tx: Tx, courseId: string, existing: Course | n
   return { added: rows.length, already: list.length - rows.length };
 }
 
-export interface NewCourse { name: string; batch: string; academicYear: string; term: string; students: ListedStudent[]; sections: string[] }
+export interface NewCourse { name: string; batch: string; academicYear: string; term: string; students: ListedStudent[]; sections: string[]; /** The marks that came in the same sheet as the class list. */ upload?: Omit<ImportInput, 'sectionId'> | null }
 export async function createCourse(user: User, input: NewCourse): Promise<string> {
   if (user.role !== 'professor') throw new Problem('Only professors can add a course.');
   return await db().begin(async tx => {
@@ -96,6 +97,12 @@ export async function createCourse(user: User, input: NewCourse): Promise<string
     const c = (await tx`select id, name from app.sections where course_id = ${id}`).map(s => ({ id: s.id, name: s.name }));
     await addStudents(tx, id, { sections: c, students: [] } as unknown as Course, input.students);
     await tx`insert into app.audit (course_id, user_id, action) values (${id}, ${user.id}, 'Added the course')`;
+    if (input.upload) {
+      const file = input.upload.fileName.slice(0, 120), stored = new Map((await tx`select id, roll_key from app.students where course_id = ${id}`).map(s => [s.roll_key as string, s.id as string]));
+      await tx`select set_config('app.user', ${user.id}, true), set_config('app.source', ${`upload of ${file}`}, true)`;
+      await bringIn(tx, user, id, draftCourse(input.students), { ...input.upload, sectionId: null }, key => stored.get(key)!);
+      await tx`insert into app.audit (course_id, user_id, action) values (${id}, ${user.id}, ${`Uploaded marks from ${file}`})`;
+    }
     return id as string;
   }) as string;
 }

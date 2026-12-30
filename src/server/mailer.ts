@@ -2,7 +2,7 @@ import 'server-only';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { env } from './env';
 
-export interface Outgoing { to: string; subject: string; html: string; text: string; replyTo?: string[]; messageId?: string; attachments?: { filename: string; content: Buffer }[] }
+export interface Outgoing { to: string; subject: string; html: string; text: string; replyTo?: string[]; messageId?: string; attachments?: { filename: string; content: Buffer; cid?: string; contentDisposition?: 'inline' | 'attachment' }[] }
 
 const keep = globalThis as unknown as { marksMail?: Transporter };
 function transport() {
@@ -29,6 +29,6 @@ export function readError(e: unknown): { mailbox: boolean; unsure: boolean; text
   if (/not set up/.test(said)) return { mailbox: true, unsure: false, text: 'The sending mailbox is not set up yet.' };
   if (x.responseCode && x.responseCode >= 500) return { mailbox: false, unsure: false, text: `Refused: ${(x.response ?? '').slice(0, 160)}` };
   // The connection dropped after the message was handed over: it may or may not have gone.
-  if (x.command === 'DATA' || (x.code === 'ETIMEDOUT' && x.command !== 'CONN')) return { mailbox: false, unsure: true, text: 'The connection dropped while this mail was going out. It may have arrived.' };
-  return { mailbox: true, unsure: false, text: 'The mail server could not be reached.' };
+  if (x.command === 'DATA' || (x.code === 'ETIMEDOUT' && x.command !== 'CONN')) return { mailbox: false, unsure: true, text: 'The connection dropped while this email was going out. It may have arrived.' };
+  return { mailbox: true, unsure: false, text: 'The email server could not be reached.' };
 }

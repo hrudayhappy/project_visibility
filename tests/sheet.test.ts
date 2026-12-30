@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as X from '@e965/xlsx';
 import { emailFor, type Course } from '@/lib/engine';
 import { readFile } from '@/lib/readfile';
-import { checkMarks, classList, columnProblems, firstChoices, noFixes, readSheet, type Rows, type Sheet } from '@/lib/sheet';
+import { checkMarks, classList, columnProblems, draftCourse, firstChoices, mergeSheets, noFixes, readSheet, type Rows, type Sheet } from '@/lib/sheet';
 
 const NAMES = ['ASHA RAO', 'BILAL KHAN', 'CHITRA S', 'DEV PATEL'];
 const students = NAMES.map((name, i) => ({ id: `s${i}`, sectionId: i < 2 ? 'D' : 'E', roll: `PGP/90/00${i + 1}`, name, email: `pgp9000${i + 1}@example.edu` }));
@@ -83,6 +83,10 @@ describe('checking marks', () => {
     expect(run(sheet(weighted)).open).toBe(0);
     weighted[2] = [...weighted[2].slice(0, 6), 1]; expect(run(sheet(weighted)).open).toBe(1);
   });
+  it('does not hold a mark that was put right here against the total of the old one', () => {
+    const s = sheet(), at = (i: number) => `${s.rows[i].line}:4`, fix = noFixes(); fix.value[at(1)] = '9'; expect(run(s, base(), fix).open).toBe(0);
+    const off = sheet(edit(1, 5, 26)), still = noFixes(); still.value[at(1)] = '9'; expect(run(off, base(), still).issues.map(i => i.kind)).toContain('total');
+  });
   it('asks before a zero, a maximum that differs from the heading, or replacing a mark', () => {
     expect(run(sheet([[1, 'PGP/90/001', 'ASHA RAO', 'D', 0, 20, 20], ...ROWS.slice(1)])).issues[0].text).toMatch(/has a 0/);
     const s = sheet(), c = chosen(s); c[4].max = 20;
@@ -95,7 +99,28 @@ describe('checking marks', () => {
     const r = run(sheet(), base(), noFixes(), students.slice(0, 2)); expect(r.open).toBe(0); expect(r.elsewhere).toBe(2); expect(r.values).toHaveLength(4);
   });
   it('will not go on without a maximum and a weightage', () => {
-    const s = sheet(); expect(columnProblems(s, firstChoices(s, []), base())).toHaveLength(4); expect(columnProblems(s, chosen(s), base())).toEqual([]);
+    const s = sheet(); expect(columnProblems(s, firstChoices(s, []), base())).toEqual(['Enter the weightage for Quiz 1.', 'Enter the maximum marks for Mid Term.', 'Enter the weightage for Mid Term.']); expect(columnProblems(s, chosen(s), base())).toEqual([]);
+  });
+  it('asks about a mark that looks like a slip, and takes the right one in its place', () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ id: `m${i}`, sectionId: 'D', roll: `PGP/90/${100 + i}`, name: `STUDENT ${String.fromCharCode(65 + i % 26)}${i}`, email: '' })), c = base({ students: many });
+    const s = readSheet('S', [['Roll No', 'Student Name', 'Quiz 1 (15)'], ...many.map((m, i) => [m.roll, m.name, i === 7 ? 1.2 : 10 + i % 5])]) as Sheet, choices = firstChoices(s, []); choices[2].weight = 10;
+    const r = checkMarks(s, choices, c, many, noFixes()); expect(r.issues).toHaveLength(1); expect(r.issues[0]).toMatchObject({ kind: 'odd', done: false }); expect(r.issues[0].text).toMatch(/1\.2 in Quiz 1/);
+    expect(checkMarks(s, choices, c, many, { ...noFixes(), ok: { [r.issues[0].key]: true } }).open).toBe(0); expect(checkMarks(s, choices, c, many, { ...noFixes(), value: { '9:2': '12' } }).issues).toHaveLength(0);
+  });
+});
+
+describe('one sheet for everything', () => {
+  const head = ['S.No.', 'Roll No', 'Student Name', 'CP (5)', 'Quiz (25)', 'Mid Term (30)', 'End Term (40)', 'Total Marks'];
+  const part = (from: number, extra: (string | number | null)[] = []) => readSheet('S', [head, ...NAMES.slice(from, from + 2).map((n, i) => [i + 1, `PGP/90/00${from + i + 1}`, n, 4, 20 - i, ...extra])]) as Sheet;
+  it('takes maximum and weightage from headings that come to 100, and leaves empty columns for later', () => {
+    const s = part(0), c = firstChoices(s, []); expect(s.columns.filter(x => x.kind === 'later').map(x => x.name)).toEqual(['Mid Term (30)', 'End Term (40)']);
+    expect(c[3]).toMatchObject({ name: 'CP', max: 5, weight: 5 }); expect(c[4]).toMatchObject({ name: 'Quiz', max: 25, weight: 25 }); expect(columnProblems(s, c, { exams: [] })).toEqual([]);
+  });
+  it('reads one file for each section as one sheet', () => {
+    const m = mergeSheets([{ name: 'D.xlsx', sheet: part(0), section: 'D' }, { name: 'E.xlsx', sheet: part(2, [22]), section: 'E' }]);
+    expect(m.markColumns.map(c => c.name)).toEqual(['CP (5)', 'Quiz (25)', 'Mid Term (30)']); expect(m.rows.map(r => r.section)).toEqual(['D', 'D', 'E', 'E']); expect(new Set(m.rows.map(r => r.line)).size).toBe(4);
+    const { students: list, problems } = classList([m], r => emailFor(r, 'example.edu'), () => ''); expect(problems).toEqual([]);
+    const c = draftCourse(list), r = checkMarks(m, firstChoices(m, []), c, c.students, noFixes()); expect(r.values).toHaveLength(10); expect(r.issues.map(i => i.text)).toEqual([expect.stringContaining('Mid Term, ASHA RAO'), expect.stringContaining('Mid Term, BILAL KHAN')]);
   });
 });
 

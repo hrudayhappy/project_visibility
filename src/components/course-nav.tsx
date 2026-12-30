@@ -1,17 +1,17 @@
 'use client';
-import { Send } from 'lucide-react';
+import { ChartNoAxesColumn, Send, Settings, Table2, Users } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 
-export function CourseTabs({ id, role, sections }: { id: string; role: 'professor' | 'ta'; sections: { id: string; name: string }[] }) {
-  const path = usePathname(), section = useSearchParams().get('section'), base = `/courses/${id}`, q = section ? `?section=${section}` : '';
-  const tabs = [['', 'Marks'], ...(role === 'professor' ? [['/statistics', 'Statistics']] : []), ['/mails', 'Mails'], ...(role === 'professor' ? [['/students', 'Students'], ['/settings', 'Settings']] : [])];
-  const scoped = path === base || path.endsWith('/statistics');
-  return <div className="bar"><nav className="tabs" aria-label="Course">{tabs.map(([p, label]) => <Link key={p} className="tab" href={`${base}${p}${p === '' || p === '/statistics' ? q : ''}`} aria-current={(p === '' ? path === base : path.startsWith(base + p)) ? 'page' : undefined}>{label}</Link>)}</nav>
-    {scoped && sections.length > 1 && <nav className="segments push" aria-label="Section"><Link href={path} aria-current={!section}>All sections</Link>{sections.map(s => <Link key={s.id} href={`${path}?section=${s.id}`} aria-current={section === s.id}>{s.name}</Link>)}</nav>}</div>;
-}
-
-export function SendButton({ id }: { id: string }) {
-  const path = usePathname(), section = useSearchParams().get('section');
-  return path.endsWith('/send') ? null : <Link className="btn orange" href={`/courses/${id}/send${section ? `?section=${section}` : ''}`}><Send size={18} />Send out mails</Link>;
+/** A course has three rooms: the marks, what they say, and sending them out. The class list and the settings stand apart. */
+export function CourseTabs({ id, role, sections, due }: { id: string; role: 'professor' | 'ta'; sections: { id: string; name: string }[]; /** Something is ready to go out. */ due: boolean }) {
+  const path = usePathname(), section = useSearchParams().get('section'), base = `/courses/${id}`, q = section ? `?section=${section}` : '', sending = path.startsWith(`${base}/send`) || path.startsWith(`${base}/mails`);
+  const scoped = path === base || path.endsWith('/statistics'), at = (on: boolean) => (on ? 'page' as const : undefined);
+  return <div className="bar course-bar"><nav className="tabs" aria-label="Course">
+    <Link className="tab" href={base + q} aria-current={at(path === base)}><Table2 size={18} aria-hidden />Marksheet</Link>
+    {role === 'professor' && <Link className="tab" data-tour="statistics" href={`${base}/statistics${q}`} aria-current={at(path.startsWith(`${base}/statistics`))}><ChartNoAxesColumn size={18} aria-hidden />Statistics</Link>}
+    <Link className={`tab${due && !sending ? ' cta' : ''}`} data-tour="send" href={`${base}/send${q}`} aria-current={at(sending)}><Send size={18} aria-hidden />Send out emails</Link>
+  </nav>
+    {scoped && sections.length > 1 && <nav className="segments" aria-label="Section"><Link href={path} aria-current={!section}>All sections</Link>{sections.map(s => <Link key={s.id} href={`${path}?section=${s.id}`} aria-current={section === s.id}><span className="brief">Section </span>{s.name}</Link>)}</nav>}
+    {role === 'professor' && <nav className="quiet push" aria-label="More"><Link href={`${base}/students`} aria-current={at(path.startsWith(`${base}/students`))}><Users size={18} aria-hidden /><span className="brief">Students</span></Link><Link href={`${base}/settings`} aria-current={at(path.startsWith(`${base}/settings`))}><Settings size={18} aria-hidden /><span className="brief">Settings</span></Link></nav>}</div>;
 }

@@ -2,6 +2,7 @@ import 'server-only';
 import { createHash, randomUUID } from 'node:crypto';
 import { type Course, cumulative, mailCode, markOf } from '@/lib/engine';
 import { type ExamPayload, type Snapshot, type StandingPayload, renderMail } from '@/lib/mail';
+import { logo } from './notes';
 import { type Plan, type PlanInput, makePlan, planText, spotCheck } from '@/lib/plan';
 import type { User } from './auth';
 import { change, lastSent, loadCourse, membersOf } from './courses';
@@ -32,12 +33,12 @@ export async function startSend(user: User, courseId: string, input: PlanInput &
     if ((await tx`select 1 from app.sends where id = ${input.requestId}`).length) return input.requestId; // A second press of the same button.
     if (input.kind === 'standing' && (await tx`select 1 from app.course_members where course_id = ${courseId} and user_id = ${user.id} and role = 'ta'`).length) throw new Problem('Only a professor can send the cumulative standing.');
     const made = await planFor(tx, course, input);
-    if (!made) throw new Problem('That exam no longer exists.');
+    if (!made) throw new Problem('That component no longer exists.');
     const { plan, practice } = made;
     if (plan.blocked.length) throw new Problem(plan.blocked[0]);
     if (made.fingerprint !== input.fingerprint) throw new Problem('Something changed since this page was opened, so nothing was sent. Reload the page and check again.');
-    if (plan.missing.length && !input.leaveOut) throw new Problem('Some students have no entry. Confirm that they get no mail.');
-    if (!plan.recipients.length) throw new Problem('Every student already has this mail.');
+    if (plan.missing.length && !input.leaveOut) throw new Problem('Some students have no entry. Confirm that they get no email.');
+    if (!plan.recipients.length) throw new Problem('Every student already has this email.');
     const [busy] = await tx`select 1 from app.sends where course_id = ${courseId} and kind = ${input.kind} and exam_id is not distinct from ${input.kind === 'exam' ? input.examId! : null} and status in ('sending', 'paused')`;
     if (busy) throw new Problem('An earlier send of this is not finished. Continue it or stop it first.');
     // Practice shows what would happen with a handful of mails, not a full inbox.
@@ -47,7 +48,7 @@ export async function startSend(user: User, courseId: string, input: PlanInput &
       values (${input.requestId}, ${courseId}, ${input.kind}, ${practice}, ${examId}, ${plan.title}, ${input.sectionId ?? null}, ${course.rev}, ${made.fingerprint}, ${tx.json(plan.snapshot as never)}, ${user.id})`;
     await tx`insert into app.messages ${tx(to.map((r, i) => ({ send_id: input.requestId, course_id: courseId, student_id: r.studentId, exam_id: examId, email: r.email, value: r.value, payload: tx.json(r.payload as never), position: i })) as never)}`;
     return input.requestId;
-  }, { sameRev: true, log: `Sent out mails: ${input.kind === 'exam' ? 'exam marks' : 'cumulative standing'}` });
+  }, { sameRev: true, log: `Sent out emails: ${input.kind === 'exam' ? 'component marks' : 'where everyone stands so far'}` });
 }
 
 /** Is what this mail says still true? Asked again for every single mail, right before it leaves. */
@@ -73,7 +74,7 @@ export async function work(sendId: string, until: number): Promise<void> {
   if (!send || send.status !== 'sending') return;
   const replyTo = (await membersOf(sql, send.course_id)).filter(m => m.role === 'professor').map(m => m.email);
   // A mail claimed long ago belongs to a run that died part-way. Nobody can say whether it left.
-  await sql`update app.messages set status = 'unsure', error = 'The connection dropped while this mail was going out. It may have arrived.' where send_id = ${sendId} and status = 'sending' and claimed_at < now() - interval '3 minutes'`;
+  await sql`update app.messages set status = 'unsure', error = 'The connection dropped while this email was going out. It may have arrived.' where send_id = ${sendId} and status = 'sending' and claimed_at < now() - interval '3 minutes'`;
   const pause = (note: string) => sql`update app.sends set status = 'paused', note = ${note} where id = ${sendId} and status = 'sending'`;
 
   while (Date.now() < until) {
@@ -85,12 +86,12 @@ export async function work(sendId: string, until: number): Promise<void> {
     const course = await loadCourse(sql, send.course_id);
     const stops = await Promise.all(batch.map(async (m): Promise<string | null> => {
       if (!course || !stillTrue(course, send.kind, m as never, send.rev)) {
-        await sql`update app.messages set status = 'changed', error = 'The mark or address changed after the send began, so this mail was held back.' where id = ${m.id}`;
+        await sql`update app.messages set status = 'changed', error = 'The mark or address changed after the send began, so this email was held back.' where id = ${m.id}`;
         return null;
       }
       const mail = renderMail(send.snapshot as Snapshot, m.payload as ExamPayload | StandingPayload);
       try {
-        await sendMail({ ...mail, to: send.practice ? send.sender : m.email, subject: send.practice ? `[Practice, for ${m.email}] ${mail.subject}` : mail.subject, replyTo, messageId: `<${m.id}@${(env.mail.from ?? 'x@marks').split('@')[1]}>` });
+        await sendMail({ ...mail, attachments: [logo], to: send.practice ? send.sender : m.email, subject: send.practice ? `[Practice, for ${m.email}] ${mail.subject}` : mail.subject, replyTo, messageId: `<${m.id}@${(env.mail.from ?? 'x@marks').split('@')[1]}>` });
         await sql`update app.messages set status = 'sent', sent_at = now(), error = null where id = ${m.id}`;
         return null;
       } catch (e) {
@@ -121,6 +122,6 @@ export async function sendCopy(user: User, course: Course, input: PlanInput, stu
   const r = made?.plan.recipients.find(x => x.studentId === studentId);
   if (!made || !r) throw new Problem('That preview is out of date. Reload the page.');
   const mail = renderMail(made.plan.snapshot, r.payload);
-  try { await sendMail({ ...mail, to: user.email, subject: `[Copy for you] ${mail.subject}`, messageId: `<${randomUUID()}@marks>` }); }
+  try { await sendMail({ ...mail, attachments: [logo], to: user.email, subject: `[Copy for you] ${mail.subject}`, messageId: `<${randomUUID()}@marks>` }); }
   catch (e) { throw new Problem(readError(e).text); }
 }
