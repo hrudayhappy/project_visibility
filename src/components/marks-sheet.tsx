@@ -8,7 +8,7 @@ import { isRight, sayRight } from '@/lib/remember';
 import { ExamDialog, RulesDialog } from './exam-dialogs';
 import { Worth } from './import-parts';
 import { Tour, type Tip } from './tour';
-import { Dialog, Menu, useToast } from './ui';
+import { Dialog, Menu, useReady, useToast } from './ui';
 import { UploadDialog } from './upload-dialog';
 
 const keyOf = (examId: string, studentId: string) => `${examId}:${studentId}`;
@@ -44,7 +44,7 @@ const Cell = memo(function Cell({ row, col, value, bad, due, tone, why, label, c
 });
 
 export function MarksSheet({ course: given, sectionId, role }: { course: Course; sectionId: string | null; role: 'professor' | 'ta' }) {
-  const toast = useToast(), [marks, setMarks] = useState(given.marks), [bad, setBad] = useState<Record<string, Draft>>({});
+  const toast = useToast(), ready = useReady(), [marks, setMarks] = useState(given.marks), [bad, setBad] = useState<Record<string, Draft>>({});
   const [state, setState] = useState<'saved' | 'saving' | 'waiting'>('saved'), [refused, setRefused] = useState<string[]>([]);
   const [dialog, setDialog] = useState<{ kind: 'add' } | { kind: 'edit'; exam: Exam } | { kind: 'rules' } | { kind: 'upload' } | { kind: 'odd' } | null>(null), [paste, setPaste] = useState<Edit[] | null>(null);
   const server = useRef(given.marks), queue = useRef(new Map<string, Edit & { source: 'typed' | 'pasted' | 'undone' }>()), timer = useRef<ReturnType<typeof setTimeout>>(undefined), busy = useRef(false), box = useRef<HTMLDivElement>(null);
@@ -181,13 +181,13 @@ export function MarksSheet({ course: given, sectionId, role }: { course: Course;
               {cum && <th className="tot" data-tour="total">Total so far<small>out of {fmt(cum.covered)}</small></th>}</tr></thead>
             <tbody>{students.map((s, r) => <tr key={s.id} style={fresh && r < 24 ? { '--i': r } as React.CSSProperties : undefined}><td className="no pin1">{r + 1}</td><td className="roll pin2">{s.roll}</td><td className="name pin3" title={s.name}>{s.name}</td>{!sectionId && course.sections.length > 1 && <td>{sectionName.get(s.sectionId)}</td>}
               {columns.map(({ e, i, scaled }) => { const k = keyOf(e.id, s.id), mark = marks[e.id]?.[s.id]; return scaled ? <td key={`${e.id}s`} className={`m sc${tones.get(k) ?? ''}`}>{isNum(mark) ? fmt(mark / e.max * e.weight) : codeOf(mark)}</td>
-                : <Cell key={e.id} row={r} col={i} value={codeOf(mark)} bad={bad[k]} due={started.has(e.id)} tone={(tones.get(k) ?? '') + (oddAt.has(k) ? ' odd' : '')} why={oddAt.get(k)} label={`${e.name}, ${s.name}`} closed={closed} examId={e.id} studentId={s.id} onCommit={onCommit} onMove={onMove} />; })}
+                : <Cell key={e.id} row={r} col={i} value={codeOf(mark)} bad={bad[k]} due={started.has(e.id)} tone={(tones.get(k) ?? '') + (oddAt.has(k) ? ' odd' : '')} why={oddAt.get(k)} label={`${e.name}, ${s.name}`} closed={closed || !ready} examId={e.id} studentId={s.id} onCommit={onCommit} onMove={onMove} />; })}
               {cum && <td className="tot" title={cum.by.get(s.id)?.excused.length ? `Excused from ${cum.by.get(s.id)!.excused.join(', ')}: out of ${fmt(cum.by.get(s.id)!.outOf)}` : undefined}>{cum.included.length ? <>{fmt(cum.by.get(s.id)!.earned)}{cum.by.get(s.id)!.outOf !== cum.covered && <span className="soft small"> / {fmt(cum.by.get(s.id)!.outOf)}</span>}</> : ''}</td>}</tr>)}</tbody>
             <tfoot><tr><td className="pin1" colSpan={1} /><td className="pin2" /><td className="pin3">Mean</td>{!sectionId && course.sections.length > 1 && <td />}{columns.map(({ e, scaled }) => { const t = stats(students.map(s => marks[e.id]?.[s.id])); return <td key={e.id + scaled} className="r">{t ? fmt(scaled ? t.mean / e.max * e.weight : t.mean) : ''}</td>; })}{cum && <td className="tot">{(() => { const t = stats(students.map(s => cum.by.get(s.id)?.score)); return t ? fmt(t.mean) : ''; })()}</td>}</tr></tfoot>
           </table>
         </div>
         <div className="sheet-foot">
-          <span className="saved" role="status">{state === 'saved' ? <><Check size={18} />All marks saved</> : state === 'saving' ? <><LoaderCircle size={18} className="spin" />Saving</> : <><AlertCircle size={18} />No connection. Your marks are kept here and will be saved when it returns.</>}</span>
+          <span className="saved" role="status">{!ready ? <><LoaderCircle size={18} className="spin" />Opening the sheet</> : state === 'saved' ? <><Check size={18} />All marks saved</> : state === 'saving' ? <><LoaderCircle size={18} className="spin" />Saving</> : <><AlertCircle size={18} />No connection. Your marks are kept here and will be saved when it returns.</>}</span>
           {wrong > 0 && <span className="error"><AlertCircle size={18} />{plural(wrong, 'cell')} not saved: {Object.values(bad)[0].error}</span>}
           {missing.map(x => <span key={x.e.id} className="dotkey"><i />{x.e.name}: {plural(x.n, 'student')} without an entry</span>)}
           {odd.length > 0 && !closed && <button className="ask-odd" onClick={() => setDialog({ kind: 'odd' })}><CircleHelp size={18} />{plural(odd.length, 'mark')} {odd.length > 1 ? 'look' : 'looks'} unusual. Check {odd.length > 1 ? 'them' : 'it'}</button>}

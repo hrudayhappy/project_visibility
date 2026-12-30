@@ -57,6 +57,9 @@ test('typing in the grid saves by itself, and refuses what is not a mark', async
   const cell = (n: string) => page.getByLabel(`Quiz 1, ${n}`); await cell('CHITRA S').fill('14.5'); await page.keyboard.press('Enter'); await expect(cell('DEV PATEL')).toBeFocused(); await page.keyboard.type('25'); await page.keyboard.press('Enter');
   await expect(page.getByText('25 is above the maximum of 20')).toBeVisible(); await cell('DEV PATEL').fill('13'); await page.keyboard.press('Enter'); await expect(page.getByText('All marks saved')).toBeVisible();
   await page.waitForTimeout(700); await page.reload(); await expect(cell('CHITRA S')).toHaveValue('14.5'); await expect(cell('DEV PATEL')).toHaveValue('13');
+  // Until the page can save, it does not take a mark either.
+  let open = () => {}; const slow = new Promise<void>(r => { open = r; }); await page.route(/_next\/static\/.*\.js/, async r => { await slow; await r.continue(); }); await page.goto(page.url(), { waitUntil: 'commit' });
+  await expect(page.getByText('Opening the sheet')).toBeVisible(); await expect(cell('DEV PATEL')).not.toBeEditable(); open(); await expect(cell('DEV PATEL')).toBeEditable(); await expect(page.getByText('All marks saved')).toBeVisible(); await page.unroute(/_next\/static\/.*\.js/);
   // A block copied from Excel follows its roll numbers, not its order.
   await cell('EKTA MENON').focus(); await page.evaluate(t => { const d = new DataTransfer(); d.setData('text/plain', t); document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, `${roll(6)}\tGEETA NAIR\t9\n${roll(5)}\tFARID ALI\t8\n`);
   await expect(page.getByRole('heading', { name: 'Paste 2 marks?' })).toBeVisible(); await page.getByRole('button', { name: 'Put in these marks' }).click(); await expect(cell('FARID ALI')).toHaveValue('8'); await expect(cell('GEETA NAIR')).toHaveValue('9');
@@ -122,4 +125,9 @@ test('someone new gets a login on the sign-in page, and the administrator hears 
   await clear(); for (let i = 0; i < 2; i++) { await ask(); await dialog.getByRole('button', { name: 'Back to sign in' }).click(); } expect((await box()).map(m => m.subject)).toEqual(['You already have a login', 'You already have a login']);
   await ask(); await expect(dialog.getByText('Too many attempts')).toBeVisible(); await dialog.getByRole('button', { name: 'Close' }).click();
   await signIn(page, 'admin@platform.test'); const row = page.getByRole('row').filter({ hasText: email }); await expect(row.getByText('Practice emails only')).toBeVisible(); await shot(page, '22-people'); await row.getByRole('button', { name: 'Allow emails to students' }).click(); await expect(row.getByText('Practice emails only')).toBeHidden();
+});
+
+test('a password never ends up in the address bar, even before the page has loaded its code', async ({ browser }) => {
+  const page = await (await browser.newContext({ javaScriptEnabled: false })).newPage(); await page.goto('/login'); await page.getByLabel('Email').fill('prof@platform.test'); await page.getByLabel('Password').fill('a long password');
+  await page.getByRole('button', { name: 'Sign in' }).click(); await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible(); expect(page.url()).toMatch(/\/login$/); await page.context().close();
 });
