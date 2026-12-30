@@ -17,6 +17,6 @@ export default async function Page({ params }: { params: Promise<{ id: string; s
     <SendProgress courseId={course.id} initial={s} />
     <section className="card stack"><div><h2>{s.title}</h2><p className="soft"><When at={s.at} />{s.by && `, by ${s.by}`}{s.practice && '. Practice: these went to the person who pressed send'}</p></div>
       <div className="table-wrap"><table className="plain"><thead><tr><th>Student</th><th>Address</th><th className="r">{s.kind === 'exam' ? 'Mark' : 'Score'}</th><th /></tr></thead><tbody>{rows.map(m => <tr key={m.id}><td>{m.name} <span className="soft small">{m.roll}</span></td><td>{m.email}</td><td className="r strong">{show(m.value)}</td><td><span className={`chip${['failed', 'bounced', 'unsure'].includes(m.status) ? ' bad' : ''}`}>{word[m.status]}</span>{m.error && <div className="small soft" style={{ marginTop: 4, maxWidth: '44ch' }}>{m.error}</div>}</td></tr>)}</tbody></table></div>
-      <p><Link href={`/courses/${course.id}/mails`}>All mails of this course</Link></p></section>
+      <p><Link href={`/courses/${course.id}/mails`}>All emails of this course</Link></p></section>
   </div>;
 }

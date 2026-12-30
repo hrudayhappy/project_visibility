@@ -68,6 +68,12 @@ describe('access', () => {
 });
 
 describe('marks', () => {
+  it('makes a course with its class and marks from one sheet, or nothing at all', async () => {
+    const make = (rows = full(), over = {}) => { const { sectionId: _, ...upload } = input(rows); return marks.createCourse(user, { name: 'MM', batch: 'PGP90', academicYear: '2090-91', term: 'Term I', sections: [], students: roster.map(r => ({ ...r })), upload: { ...upload, ...over } }); };
+    const c = (await courses.loadCourse(sql, await make()))!; expect(c.sections.map(s => s.name)).toEqual(['D', 'E']); expect(c.exams[0]).toMatchObject({ name: 'Quiz 1', max: 20, weight: 10 }); expect(c.students.map(s => c.marks[c.exams[0].id][s.id])).toEqual([10, 11, 12, 13, 14, 15, 16, 17]);
+    const [h] = await sql`select source, changed_by from app.mark_history where course_id = ${c.id} limit 1`; expect(h).toMatchObject({ source: 'upload of quiz.xlsx', changed_by: user.id });
+    await expect(make(full(i => (i ? 10 : 99)))).rejects.toThrow('needs your answer'); expect((await sql`select 1 from app.courses`).length).toBe(2);
+  });
   it('stores an upload exactly, with a history of who and how', async () => {
     await marks.importMarks(user, id, input(full(i => (i === 2 ? 'AB' : 10.125 + i))));
     const c = await load(), e = c.exams[0].id; expect(c.students.map(s => c.marks[e][s.id])).toEqual([10.125, 11.125, 'AB', 13.125, 14.125, 15.125, 16.125, 17.125]);
@@ -113,7 +119,7 @@ describe('mails', () => {
   });
   it('never sends one twice, however many times it is pressed or resumed', async () => {
     const s = await send(); await Promise.all([go(s), go(s), go(s)]); await go(s); expect(inbox).toHaveLength(8);
-    await expect(send()).rejects.toThrow('already has this mail');
+    await expect(send()).rejects.toThrow('already has this email');
   });
   it('sends nothing if a mark changed after the page was opened', async () => {
     const c = await load(), what = { kind: 'exam' as const, examId: c.exams[0].id, sectionId: null }, made = (await sends.planFor(sql, c, what))!;
@@ -129,7 +135,7 @@ describe('mails', () => {
   it('sends a correction to that student only', async () => {
     await go(await send()); const c = await load(), st = c.students[3]; inbox = [];
     await marks.saveCells(user, id, [{ examId: c.exams[0].id, studentId: st.id, from: '13', to: '16.5' }]); await go(await send());
-    expect(inbox).toHaveLength(1); expect(inbox[0].subject).toBe('Corrected: QAM: your Quiz 1 mark'); expect(inbox[0].text).toContain('An earlier mail said 13 out of 20');
+    expect(inbox).toHaveLength(1); expect(inbox[0].subject).toBe('Corrected: QAM: your Quiz 1 mark'); expect(inbox[0].text).toContain('An earlier email said 13 out of 20');
   });
   it('mails again when the maximum or the address turns out to be wrong', async () => {
     await go(await send()); inbox = []; await sql`update app.exams set max = 25`; await sql`update app.students set email = 'right@students.test' where roll = 'PGP/90/001'`; await go(await send());

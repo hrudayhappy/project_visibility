@@ -1,9 +1,9 @@
 'use client';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { emailFor, plural } from '@/lib/engine';
 import { readFile } from '@/lib/readfile';
-import { type Sheet, classList, readSheet } from '@/lib/sheet';
+import { type Sheet, classList, mergeSheets, readSheet } from '@/lib/sheet';
 import { Field } from './ui';
 
 export interface ListFile { name: string; sheet: Sheet; section: string }
@@ -24,10 +24,11 @@ export function useClassList(domain: string) {
         }
       } catch (e) { bad.push(`${f.name}: ${(e as Error).message}`); }
     }
-    setFiles(x => [...x, ...out]); if (bad.length) setError(bad.join(' ')); setBusy(false);
+    setFiles(x => [...x, ...out]); if (bad.length) setError(bad.join(' ')); setBusy(false); return out.length;
   };
-  const list = classList(files.map(f => f.sheet), r => emailFor(r, domain), s => files.find(f => f.sheet === s)!.section);
-  return { files, setFiles, add, busy, error, ...list };
+  const merged = useMemo(() => (files.length ? mergeSheets(files) : null), [files]);
+  const list = useMemo(() => classList(merged ? [merged] : [], r => emailFor(r, domain), () => ''), [merged, domain]);
+  return { files, setFiles, add, busy, error, merged, ...list };
 }
 
 export function ClassListReview({ list }: { list: ReturnType<typeof useClassList> }) {

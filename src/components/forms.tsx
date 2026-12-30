@@ -24,7 +24,7 @@ export function ForgotForm() {
   const { busy, error, act } = useAct(), [sent, setSent] = useState(false);
   if (sent) return <div className="inner"><h1>Check your inbox</h1><p>If that address has an account, a link to choose a new password is on its way. It works for one hour.</p><Link className="btn" href="/login">Back to sign in</Link></div>;
   return <form onSubmit={e => { const d = read(e); act(() => forgotPassword(d), () => setSent(true)); }}>
-    <div className="stack tight"><h1>Forgot your password?</h1><p className="soft">We will mail you a link to choose a new one.</p></div>
+    <div className="stack tight"><h1>Forgot your password?</h1><p className="soft">We will email you a link to choose a new one.</p></div>
     <Field label="Email"><input className="input" name="email" type="email" autoComplete="username" required autoFocus /></Field>
     <ErrorText>{error}</ErrorText>
     <button className="btn" disabled={busy}>{busy ? 'Sending' : 'Send the link'}</button><p className="soft small"><Link href="/login">Back to sign in</Link></p>

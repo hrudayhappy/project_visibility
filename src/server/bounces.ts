@@ -30,7 +30,7 @@ export async function readBounces(): Promise<number> {
         if (!m || !m.source) continue;
         const at = m.internalDate ? new Date(m.internalDate) : new Date();
         for (const email of failedAddresses(m.source.toString('utf8'))) {
-          const done = await db()`update app.messages set status = 'bounced', error = 'This address does not exist or did not accept the mail.' where id in (
+          const done = await db()`update app.messages set status = 'bounced', error = 'This address does not exist or did not accept the email.' where id in (
             select m.id from app.messages m join app.sends s on s.id = m.send_id where lower(m.email) = ${email} and m.status = 'sent' and not s.practice and m.sent_at between ${at}::timestamptz - interval '3 days' and ${at}::timestamptz + interval '1 minute') returning 1`;
           marked += done.length;
         }

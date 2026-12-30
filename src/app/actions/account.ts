@@ -27,13 +27,13 @@ export async function choosePassword(input: unknown) {
 /** Always answers the same, so nobody can use it to find out who has an account. */
 export async function forgotPassword(input: unknown) {
   return run(z.object({ email }), input, async d => {
-    if (!env.mail.ready) throw new Problem('Reset mails are not switched on yet. Ask the person who runs the platform for a new link.');
+    if (!env.mail.ready) throw new Problem('Reset emails are not switched on yet. Ask the person who runs the platform for a new link.');
     await limitResets(d.email);
     after(async () => {
       const [u] = await db()`select id, name from app.users where lower(email) = ${d.email} and active`;
       if (!u) return;
       const link = await makeLink(db(), u.id, '1 hour');
-      await sendMail({ to: d.email, ...note('Choose a new password', `Dear ${u.name}, use the button below to choose a new password. It works once, for one hour. If you did not ask for this, ignore this mail.`, 'Choose a new password', link) });
+      await sendMail({ to: d.email, ...note('Choose a new password', `Dear ${u.name}, use the button below to choose a new password. It works once, for one hour. If you did not ask for this, ignore this email.`, 'Choose a new password', link) });
     });
   }, 'nobody');
 }
@@ -106,21 +106,8 @@ export async function setActive(input: unknown) {
   });
 }
 
-/* ---------- TAs, invited by a professor ---------- */
+/* ---------- people on a course ---------- */
 
-export async function inviteTa(input: unknown) {
-  return run(z.object({ courseId: z.uuid(), name, email }), input, async (d, user) => {
-    const { change } = await import('@/server/courses');
-    const who = await change(user, d.courseId, 'own', async tx => {
-      let [u] = await tx`select id, name, role, active, password_hash is null as fresh from app.users where lower(email) = ${d.email}`;
-      if (u && (u.role !== 'ta' || !u.active)) throw new Problem('That email belongs to an account that cannot be added as a TA.');
-      u ??= (await tx`insert into app.users ${tx({ name: d.name, email: d.email, role: 'ta' })} returning id, name, true as fresh`)[0];
-      await tx`insert into app.course_members ${tx({ course_id: d.courseId, user_id: u.id, role: 'ta' })} on conflict do nothing`;
-      return { id: u.id as string, name: u.name as string, fresh: u.fresh as boolean };
-    }, { sameRev: true, log: `Gave ${d.email} TA access` });
-    return who.fresh ? invite(who.id, d.email, who.name, user.name) : { link: null, mailed: false };
-  });
-}
 export async function addCoProfessor(input: unknown) {
   return run(z.object({ courseId: z.uuid(), email }), input, async (d, user) => {
     const { change } = await import('@/server/courses');

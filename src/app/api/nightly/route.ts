@@ -20,8 +20,8 @@ export async function GET(req: Request) {
   await step('backup', async () => {
     if (!env.backupKey || !env.backupTo || !env.mail.ready) return 'not set up';
     const { data, rows } = await makeBackup(env.backupKey), day = new Date().toISOString().slice(0, 10);
-    if (data.length > 18_000_000) throw new Error('The backup is too large to mail.');
-    await sendMail({ to: env.backupTo, subject: `Marks platform backup ${day}`, text: `${rows} rows, encrypted. Keep this mail. To open it you need the BACKUP_KEY and scripts/restore.mjs.`, html: `<p>${rows} rows, encrypted. Keep this mail. To open it you need the BACKUP_KEY and scripts/restore.mjs.</p>`, attachments: [{ filename: `marks-${day}.backup`, content: data }] });
+    if (data.length > 18_000_000) throw new Error('The backup is too large to email.');
+    await sendMail({ to: env.backupTo, subject: `Marks platform backup ${day}`, text: `${rows} rows, encrypted. Keep this email. To open it you need the BACKUP_KEY and scripts/restore.mjs.`, html: `<p>${rows} rows, encrypted. Keep this email. To open it you need the BACKUP_KEY and scripts/restore.mjs.</p>`, attachments: [{ filename: `marks-${day}.backup`, content: data }] });
     return `${rows} rows, ${Math.ceil(data.length / 1024)} KB`;
   });
   await step('bounces', readBounces);

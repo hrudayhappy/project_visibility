@@ -12,11 +12,14 @@ export async function mailed(courseId: string): Promise<Record<string, LastSent>
   return out;
 }
 
+/** Is there a component every student has an entry for, with someone who has not been told? */
+export const readyToSend = (c: Course, sent: Record<string, LastSent>) => c.students.length > 0 && c.exams.some(e => examState(c, e) === 'complete' && c.students.some(s => sent[e.id]?.[s.id] !== mailCode(markOf(c, e.id, s.id)!, e)));
+
 export interface Next { text: string; href: string; button: string; loud: boolean }
 /** The one thing to do next in a course, so the professor never has to work it out. */
 export function nextStep(c: Course, sent: Record<string, LastSent>, unfinished: { id: string; left: number } | null): Next {
   const at = (p: string) => `/courses/${c.id}${p}`;
-  if (unfinished) return { text: `${plural(unfinished.left, 'mail')} still to go out`, href: at(`/mails/${unfinished.id}`), button: 'Continue', loud: true };
+  if (unfinished) return { text: `${plural(unfinished.left, 'email')} still to go out`, href: at(`/mails/${unfinished.id}`), button: 'Continue', loud: true };
   if (!c.students.length) return { text: 'No students yet', href: at('/students'), button: 'Add the class list', loud: false };
   if (!c.exams.length) return { text: 'Ready for the first marks', href: at(''), button: 'Enter marks', loud: false };
   for (const e of [...c.exams].reverse()) {

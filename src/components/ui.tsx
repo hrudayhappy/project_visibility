@@ -63,12 +63,12 @@ export function Menu({ label, icon, items, className = 'btn light' }: { label: s
     {open && <div>{items.map(i => <button type="button" key={i.label} onClick={() => { setOpen(false); i.run(); }}>{i.label}</button>)}</div>}</div>;
 }
 
-export function Drop({ title, children, onFiles, multiple, busy }: { title: string; children?: ReactNode; onFiles: (files: File[]) => void; multiple?: boolean; busy?: boolean }) {
+export function Drop({ title, children, onFiles, multiple, busy, big }: { big?: boolean; title: string; children?: ReactNode; onFiles: (files: File[]) => void; multiple?: boolean; busy?: boolean }) {
   const [over, setOver] = useState(false), input = useRef<HTMLInputElement>(null);
-  return <div className={`drop${over ? ' over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={e => { e.preventDefault(); setOver(false); if (!busy && e.dataTransfer.files.length) onFiles([...e.dataTransfer.files]); }}>
+  return <div className={`drop${big ? ' big-drop' : ''}${over ? ' over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={e => { e.preventDefault(); setOver(false); if (!busy && e.dataTransfer.files.length) onFiles([...e.dataTransfer.files]); }}>
     <div className="disc" aria-hidden><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#141414" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v3a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3" /></svg></div>
     <h2>{title}</h2>{children}
-    <button type="button" className="btn" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Reading the file' : 'Choose a file'}</button>
+    <button type="button" className={`btn${big ? ' orange' : ''}`} disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Reading the file' : 'Choose a file'}</button>
     <input ref={input} type="file" hidden multiple={multiple} accept=".xlsx,.xls,.xlsm,.csv,.ods" onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) onFiles(f); }} />
   </div>;
 }
