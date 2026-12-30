@@ -1,6 +1,6 @@
 'use client';
 import { AlertCircle, Check, ChevronDown, X } from 'lucide-react';
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Result } from '@/server/problem';
 
 /* ---------- short messages at the foot of the page ---------- */
@@ -18,6 +18,9 @@ export function ToastHost({ children }: { children: ReactNode }) {
     <div className="toasts" role="status">{list.map(t => <div key={t.id} className="toast"><Check size={18} />{t.text}{t.act && <button onClick={() => { t.act!.run(); setList(l => l.filter(x => x.id !== t.id)); }}>{t.act.label}</button>}</div>)}</div>
   </Toasts>;
 }
+
+/** False while the page is still loading its code. What someone types before that would show, but nothing would save it. */
+export const useReady = () => useSyncExternalStore(() => () => {}, () => true, () => false);
 
 /** Runs an action and keeps track of whether it is busy and what went wrong. */
 export function useAct() {
