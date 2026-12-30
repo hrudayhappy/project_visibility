@@ -3,9 +3,10 @@ import { timingSafeEqual } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { z } from 'zod';
-import { checkPassword, endSession, hashPassword, limitResets, makeLink, passwordProblem, signIn, startSession, useLinkToSetPassword } from '@/server/auth';
+import { checkPassword, endSession, hashPassword, limitLogins, limitResets, makeLink, passwordProblem, signIn, startSession, useLinkToSetPassword } from '@/server/auth';
 import { db } from '@/server/db';
 import { env } from '@/server/env';
+import { giveLogin, tellOwner } from '@/server/logins';
 import { sendMail } from '@/server/mailer';
 import { note } from '@/server/notes';
 import { Problem } from '@/server/problem';
@@ -33,11 +34,23 @@ export async function forgotPassword(input: unknown) {
       const [u] = await db()`select id, name from app.users where lower(email) = ${d.email} and active`;
       if (!u) return;
       const link = await makeLink(db(), u.id, '1 hour');
-      await sendMail({ to: d.email, ...note('Choose a new password', `Dear ${u.name}, use the button below to choose a new password. It works once, for one hour. If you did not ask for this, ignore this email.`, 'Choose a new password', link) });
+      await sendMail({ to: d.email, ...note('Choose a new password', `Dear ${u.name}, use the button below to choose a new password. It works once, for one hour. If you did not ask for this, ignore this email.`, { label: 'Choose a new password', link }) });
     });
   }, 'nobody');
 }
 
+/** The answer is the same whether or not the address has an account. What differs is the email, and only its owner reads that. */
+export async function askForLogin(input: unknown) {
+  return run(z.object({ email }), input, async d => {
+    if (!env.mail.ready) throw new Problem('Logins by email are not switched on yet. Ask the person who runs the platform for one.');
+    await limitLogins(d.email);
+    if (await giveLogin(d.email)) after(() => tellOwner(d.email));
+  }, 'nobody');
+}
+
+export async function changeName(input: unknown) {
+  return run(z.object({ name }), input, async (d, user) => { await db()`update app.users set name = ${d.name} where id = ${user.id}`; });
+}
 export async function changePassword(input: unknown) {
   return run(z.object({ old: password, next: password }), input, async (d, user) => {
     const [u] = await db()`select password_hash from app.users where id = ${user.id}`;
@@ -75,7 +88,7 @@ async function invite(id: string, to: string, who: string, by: string) {
   const link = await makeLink(db(), id, '7 days');
   let mailed = false;
   if (env.mail.ready) {
-    try { await sendMail({ to, ...note('Your account is ready', `Dear ${who}, ${by} has set up an account for you on the marks platform. Choose a password to get started. The button works once, for seven days.`, 'Choose a password', link) }); mailed = true; }
+    try { await sendMail({ to, ...note('Your account is ready', `Dear ${who}, ${by} has set up an account for you on the marks platform. Choose a password to get started. The button works once, for seven days.`, { label: 'Choose a password', link }) }); mailed = true; }
     catch (e) { console.error(e); }
   }
   return { link, mailed };
@@ -104,6 +117,11 @@ export async function setActive(input: unknown) {
     await db()`update app.users set active = ${d.active} where id = ${d.id}`;
     if (!d.active) { await db()`delete from app.sessions where user_id = ${d.id}`; await db()`delete from app.links where user_id = ${d.id}`; }
   });
+}
+
+/** Lets someone who got their login by themselves email students for real. */
+export async function allowEmails(input: unknown) {
+  return run(z.object({ id: z.uuid() }), input, async (d, user) => { adminOnly(user.role); await db()`update app.users set practice_since = null where id = ${d.id}`; });
 }
 
 /* ---------- people on a course ---------- */

@@ -108,3 +108,18 @@ test('the sample course shows statistics, practises emails, and closes into the 
   expect(new Set((await box()).map(m => m.to))).toEqual(new Set(['two@platform.test']));
   await page.getByRole('link', { name: 'Settings' }).click(); await page.getByRole('button', { name: 'Close the course' }).click(); await expect(page.getByText('This course is closed. Everything')).toBeVisible(); await page.getByRole('link', { name: 'Archive' }).click(); await expect(page.getByRole('link', { name: 'Sample: Marketing Management' })).toBeVisible(); await shot(page, '19-archive');
 });
+
+test('someone new gets a login on the sign-in page, and the administrator hears of it', async ({ page }) => {
+  await clear(); await page.goto('/login'); await page.getByRole('button', { name: 'Get your login' }).click(); const dialog = page.getByRole('dialog'), email = 'anita.rao@campus.test'; await expect(dialog.getByLabel('Your email ID')).toBeFocused(); await shot(page, '20-get-login');
+  await dialog.getByLabel('Your email ID').fill(email); await dialog.getByRole('button', { name: 'Email me my login' }).click(); await expect(dialog.getByRole('heading', { name: 'Check your inbox' })).toBeVisible(); await shot(page, '21-check-inbox');
+  await expect.poll(async () => (await box()).length).toBe(2); const mails = await box(), mine = mails.find(m => m.to === email)!, told = mails.find(m => m.to === 'admin@platform.test')!, password = mine.text.match(/Password: (\S+)/)![1];
+  expect(told.subject).toBe(`New login: ${email}`); expect(told.text + told.html).not.toContain(password);
+  await dialog.getByRole('button', { name: 'Back to sign in' }).click(); await expect(page.getByLabel('Email')).toHaveValue(email); await page.getByLabel('Password').fill(`${password} `); await page.getByRole('button', { name: 'Sign in' }).click(); await expect(page.getByRole('heading', { name: 'Your courses' })).toBeVisible();
+  await page.goto('/account'); await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Anita Rao'); await page.getByLabel('Name', { exact: true }).fill('Prof. Anita Rao'); await page.getByRole('button', { name: 'Save name' }).click(); await expect(page.getByRole('heading', { name: 'Prof. Anita Rao' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click(); await expect(page).toHaveURL(/login/);
+  // Asking again changes nothing for an account in use, and nobody can ask without end.
+  const ask = async () => { await page.getByRole('button', { name: 'Get your login' }).click(); await dialog.getByLabel('Your email ID').fill(email); await dialog.getByRole('button', { name: 'Email me my login' }).click(); };
+  await clear(); for (let i = 0; i < 2; i++) { await ask(); await dialog.getByRole('button', { name: 'Back to sign in' }).click(); } expect((await box()).map(m => m.subject)).toEqual(['You already have a login', 'You already have a login']);
+  await ask(); await expect(dialog.getByText('Too many attempts')).toBeVisible(); await dialog.getByRole('button', { name: 'Close' }).click();
+  await signIn(page, 'admin@platform.test'); const row = page.getByRole('row').filter({ hasText: email }); await expect(row.getByText('Practice emails only')).toBeVisible(); await shot(page, '22-people'); await row.getByRole('button', { name: 'Allow emails to students' }).click(); await expect(row.getByText('Practice emails only')).toBeHidden();
+});

@@ -10,7 +10,7 @@ export interface Exam { id: string; name: string; max: number; weight: number; g
 /** Only the best `best` exams of a group count, each at the exam's own weightage. */
 export interface Group { id: string; name: string; best: number }
 export interface Course {
-  id: string; name: string; batch: string; academicYear: string; term: string; rev: number; closed: boolean; professors?: string[];
+  id: string; name: string; batch: string; academicYear: string; term: string; rev: number; closed: boolean; professors?: string[]; practiceOnly?: boolean;
   sections: Section[]; students: Student[]; exams: Exam[]; groups: Group[];
   marks: Record<string, Record<string, Mark>>;
 }

@@ -11,15 +11,20 @@ import { env } from './env';
 import { readError, sendMail } from './mailer';
 import { Problem } from './problem';
 
-export const fingerprint = (p: Plan) => createHash('sha256').update(planText(p)).digest('hex');
-/** Sample courses use made-up addresses, so they can only ever be practised with. */
-export const isPractice = (c: Course) => !env.mail.live || c.students.every(s => /@example\.(edu|com|org)$/.test(s.email));
+/** Practice is part of it: whoever saw "practice" on the page must never press send and reach students. */
+export const fingerprint = (p: Plan, practice: boolean) => createHash('sha256').update(planText(p) + (practice ? '\npractice' : '')).digest('hex');
+/**
+ * Sample courses use made-up addresses, so they can only ever be practised with. The same goes for a professor
+ * who got a login by themselves and is not yet known to the administrator.
+ */
+export const isPractice = (c: Course) => !env.mail.live || !!c.practiceOnly || c.students.every(s => /@example\.(edu|com|org)$/.test(s.email));
 
 export async function planFor(sql: Sql, course: Course, input: PlanInput) {
   const [members, last] = await Promise.all([membersOf(sql, course.id), lastSent(sql, course.id, input.kind, input.kind === 'exam' ? input.examId ?? null : null)]);
   const professors = members.filter(m => m.role === 'professor');
   const plan = makePlan(course, professors.map(m => m.name), last, input);
-  return plan && { plan, fingerprint: fingerprint(plan), practice: isPractice(course), replyTo: professors.map(m => m.email) };
+  const practice = isPractice(course);
+  return plan && { plan, fingerprint: fingerprint(plan, practice), practice, replyTo: professors.map(m => m.email) };
 }
 
 export async function sentToday(sql: Sql) {

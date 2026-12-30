@@ -39,7 +39,7 @@ export const ErrorText = ({ children }: { children: ReactNode }) => (children ? 
 
 export function Dialog({ title, sub, wide, onClose, children, footer, locked }: { title: string; sub?: ReactNode; wide?: boolean; onClose: () => void; children: ReactNode; footer?: ReactNode; locked?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null), id = useId();
-  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); return () => d?.close(); }, []);
+  useEffect(() => { const d = ref.current; if (d && !d.open) { d.showModal(); d.querySelector<HTMLElement>('[data-first]')?.focus(); } return () => d?.close(); }, []);
   return <dialog ref={ref} className={`dialog${wide ? ' wide' : ''}`} aria-labelledby={id} onCancel={e => { e.preventDefault(); if (!locked) onClose(); }}>
     <header><div><h2 id={id}>{title}</h2>{sub && <p className="soft">{sub}</p>}</div><button className="icon-btn" onClick={onClose} disabled={locked} aria-label="Close"><X size={22} /></button></header>
     <div className="body">{children}</div>
