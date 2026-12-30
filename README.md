@@ -7,7 +7,7 @@ Professors enter marks or drop in the sheet they already keep, see how the class
 | For the professor | |
 | --- | --- |
 | **Courses** | One sheet sets up the whole course: its sections, the class list, the components, and the marks that are already in it. Open one section, or all of them together. |
-| **Marks** | Type into a grid or upload a spreadsheet. Every component has a name, a maximum and a weightage, asked for once it has marks. Scaled marks show beside the originals. Quizzes can count as "best 2 of 3", with the picked ones highlighted. A mark that looks like a typing slip is pointed out. |
+| **Marks** | Type into a grid or upload a spreadsheet. Every component has a name, a maximum and a weightage, asked for once it has marks. Scaled marks show beside the originals. Quizzes can count as "best 2 of 3", with the picked ones highlighted. A mark outside its range, from 0 to the maximum, is pointed out and not saved. |
 | **Statistics** | Mean, median, standard deviation, minimum, maximum, percentiles, distribution, section comparison, top 10, ranking and the lowest 10% (adjustable) with their email addresses. Charts save as PNG or JPEG. |
 | **Send out emails** | Click a column, look at the real email beside it, send. One component is compared within the student's own section, and the total so far across every section of the course. |
 | **Corrections** | Change a mark later and only that student is offered a fresh email. |

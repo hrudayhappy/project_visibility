@@ -14,18 +14,18 @@ export interface SendDeskProps {
   /** Components that have no marks yet, so there is nothing to pick. */ waiting: string[];
   courseId: string; input: PlanInput; fingerprint: string; practice: boolean; mailReady: boolean;
   columns: PickColumn[]; few: { id: string; name: string; values: string[] }[]; classSize: number; sections: { id: string; name: string }[]; blocked: string[]; missing: string[]; upToDate: number;
-  people: { id: string; name: string; email: string }[]; corrections: number; spot: { name: string; roll: string; value: string }[]; stats: { name: string; stats: Stats | null }[];
+  people: { id: string; name: string; email: string }[]; corrections: number; stats: { name: string; stats: Stats | null }[];
   covered: { of: number; included: string[]; left: string[] } | null; room: number; unfinished: string | null; shown: string | null; preview: { subject: string; html: string } | null; sentBefore: number;
 }
 
 const TIPS: Tip[] = [
   { at: 'pick', text: 'Click the column you want to share. Only that mark goes into the email.' },
   { at: 'mail', text: 'This is exactly what a student opens. Step through the class to see everyone’s.' },
-  { at: 'go', text: 'Hold a few marks against your own sheet, then send. Nobody gets the same email twice.' },
+  { at: 'go', text: 'Read the summary, then send. Nobody gets the same email twice.' },
 ];
 
 export function SendDesk(d: SendDeskProps) {
-  const { busy, error, act } = useAct(), copy = useAct(), toast = useToast(), router = useRouter(), requestId = useRef<string>(null), [leaveOut, setLeaveOut] = useState(false), [checked, setChecked] = useState(false), [height, setHeight] = useState(760), [turning, turn] = useTransition();
+  const { busy, error, act } = useAct(), copy = useAct(), toast = useToast(), router = useRouter(), requestId = useRef<string>(null), [leaveOut, setLeaveOut] = useState(false), [height, setHeight] = useState(760), [turning, turn] = useTransition();
   // The frame may have loaded before this page came to life, so it is measured then as well.
   const fit = useCallback((f: HTMLIFrameElement | null) => { const h = f?.contentDocument?.body?.scrollHeight; if (h && h > 200) setHeight(h + 4); }, []);
   const standing = d.input.kind === 'standing', here = (x: Record<string, string | null | undefined>) => { const q = new URLSearchParams(); for (const [k, v] of Object.entries({ exam: standing ? 'standing' : d.input.examId, section: d.input.sectionId, everyone: d.input.everyone ? '1' : null, ...x })) if (v) q.set(k, v); return `/courses/${d.courseId}/send?${q}`; };
@@ -38,7 +38,7 @@ export function SendDesk(d: SendDeskProps) {
     const first = w.querySelector<HTMLElement>('th')!.offsetWidth, sum = w.querySelector<HTMLElement>('th.sum'), last = sum && getComputedStyle(sum).position === 'sticky' ? sum.offsetWidth : 0;
     w.scrollLeft = Math.min(Math.max(w.scrollLeft, on.offsetLeft + on.offsetWidth + last + 24 - w.clientWidth), on.offsetLeft - first);
   }, [picked]);
-  const stop = d.blocked.length > 0 || !d.mailReady || !!d.unfinished, ready = !stop && n > 0 && checked && (!d.missing.length || leaveOut);
+  const stop = d.blocked.length > 0 || !d.mailReady || !!d.unfinished, ready = !stop && n > 0 && (!d.missing.length || leaveOut);
   const to = (x: Record<string, string | null | undefined>) => turn(() => router.replace(here(x), { scroll: false }));
   const at = d.people.findIndex(p => p.id === d.shown), person = d.people[at], step = (by: number) => to({ student: d.people[(at + by + n) % n].id }), rest = d.classSize - d.few.length;
   return <><div className="send-grid">
@@ -61,12 +61,10 @@ export function SendDesk(d: SendDeskProps) {
           {d.stats.map(s => s.stats && <li key={s.name}><CheckCircle2 size={20} /><span>{standing ? 'All sections' : `Section ${s.name}`}: {plural(s.stats.n, 'student')}, mean {fmt(s.stats.mean)}, highest {fmt(s.stats.max)}, lowest {fmt(s.stats.min)}</span></li>)}
           {d.corrections > 0 && <li><CheckCircle2 size={20} /><span>{plural(d.corrections, 'student')} got a different mark before. Their email says that it is a correction.</span></li>}
           {d.upToDate > 0 && !d.input.everyone && <li><CheckCircle2 size={20} /><span>{plural(d.upToDate, 'student')} already {d.upToDate > 1 ? 'have' : 'has'} exactly this and will not be emailed again. <Link replace scroll={false} href={here({ everyone: '1' })}>Send to everyone again</Link></span></li>}
-          {d.practice && n > 0 && <li className="warn"><AlertCircle size={20} /><span>Practice mode: a few of these emails come to your own inbox. No student gets one.</span></li>}
+          {d.practice && n > 0 && <li className="warn"><AlertCircle size={20} /><span>Practice mode for now: a few of these emails come to your own inbox, and no student gets one yet.</span></li>}
           {!d.practice && n > d.room && <li className="warn"><AlertCircle size={20} /><span>The mailbox can send {d.room} more today. The other {n - d.room} go out tomorrow.</span></li>}
           {d.missing.length > 0 && <li className="warn"><AlertCircle size={20} /><div className="stack tight"><span>{plural(d.missing.length, 'student')} {d.missing.length > 1 ? 'have' : 'has'} no entry and will get no email: {d.missing.slice(0, 4).join(', ')}{d.missing.length > 4 && ` and ${d.missing.length - 4} more`}. If they were absent, <Link href={`/courses/${d.courseId}`}>mark them absent first</Link>.</span><label className="check"><input type="checkbox" checked={leaveOut} onChange={e => setLeaveOut(e.target.checked)} />Leave them out</label></div></li>}
         </ul>
-        {n > 0 && !stop && <div className="spot"><h3>Hold these against your own sheet</h3><div className="spot-list">{d.spot.map(s => <p key={s.roll}><span>{s.name}<small className="soft">{s.roll}</small></span><b>{s.value}</b></p>)}</div>
-          <label className="check"><input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} />These match my sheet</label></div>}
         <ErrorText>{error}</ErrorText>
       </section>
     </div>
@@ -79,7 +77,7 @@ export function SendDesk(d: SendDeskProps) {
     </section>
   </div>
   {(n > 0 || d.sentBefore > 0) && <div className="dock only">{n > 0 && <button className="btn orange big-btn" disabled={!ready || busy} onClick={go}><Send size={19} />{busy ? 'Starting' : d.practice ? 'Send the practice emails to me' : `Send to ${plural(n, 'student')}`}</button>}
-    {n > 0 && !stop && !ready && <span className="soft">{d.missing.length > 0 && !leaveOut ? 'First settle the students without an entry.' : 'First tick “These match my sheet”.'}</span>}
+    {n > 0 && !stop && !ready && <span className="soft">First settle the students without an entry.</span>}
     {d.sentBefore > 0 && <Link className="link push row tight" href={`/courses/${d.courseId}/mails`}><History size={17} />Sent before</Link>}</div>}
   <Tour id="send" tips={TIPS} /></>;
 }

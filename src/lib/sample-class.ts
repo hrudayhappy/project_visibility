@@ -11,14 +11,14 @@ export const sampleClass = (n: number, section: (i: number) => string) => Array.
 
 /**
  * The institute's sheet, half filled in: three components have marks and two are still to come.
- * One mark is typed wrongly and one cell is empty, so that the checks have something to find.
+ * One mark is above its maximum and one cell is empty, so that the checks have something to find.
  */
 export function sampleSheet(): ResultSheet {
   const rnd = random(11), students = sampleClass(64, () => 'E').map(s => ({ id: s.roll, sectionId: 'E', email: '', ...s })), comps: [string, number][] = [['CP', 5], ['Project', 25], ['Quiz', 15], ['Mid Term', 25], ['End Term', 30]];
   const exams = comps.map(([name, max]) => ({ id: name, name, max, weight: max, groupId: null })), marks: Course['marks'] = {};
   const level = students.map(() => 0.7 + normal(rnd) * 0.1);
   for (const [k, e] of exams.slice(0, 3).entries()) marks[e.id] = Object.fromEntries(students.map((s, i): [string, Mark] => [s.id, Math.round(Math.min(1, Math.max(0.35, level[i] + normal(rnd) * 0.06)) * e.max * [2, 1, 8][k]) / [2, 1, 8][k]]));
-  marks.Quiz[students[22].id] = 1.15; delete marks.Quiz[students[40].id]; marks.Quiz[students[9].id] = 'AB';
+  marks.Quiz[students[22].id] = 115; delete marks.Quiz[students[40].id]; marks.Quiz[students[9].id] = 'AB';
   const sheet = resultSheet({ id: '', name: 'Sample Marketing Management-I', batch: 'PGP90', academicYear: '2026-27', term: 'Term I', rev: 0, closed: false, professors: ['Prof. A Sample'], sections: [{ id: 'E', name: 'E' }], students, exams, groups: [], marks }, 'E');
   // A sheet kept by hand adds up whatever is there.
   for (const line of sheet.lines.slice(sheet.head + 1)) line.cells[line.cells.length - 1].v = Math.round(line.cells.slice(3, -1).reduce((t, c) => t + (typeof c.v === 'number' ? c.v : 0), 0) * 1000) / 1000;

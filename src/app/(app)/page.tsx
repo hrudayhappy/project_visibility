@@ -29,7 +29,7 @@ export default async function Home() {
   const prof = user.role === 'professor';
   return <>
     <div className="top"><div><h1>Your courses</h1>{all.length > 0 && <p className="soft">{plural(all.length, 'course')} this term, {plural(all.reduce((n, a) => n + a.course.students.length, 0), 'student')}</p>}</div>{prof && all.length > 0 && <Link className="btn" href="/courses/new"><Plus size={19} />Add course</Link>}</div>
-    {!env.mail.live && prof && <div className="banner"><FlaskConical size={20} /><span>Practice mode is on. Every email comes to you, and none goes to a student.</span></div>}
+    {!env.mail.live && prof && <div className="banner"><FlaskConical size={20} /><span>Practice mode for now: every email comes to you. Once the platform goes live, students will start getting them.</span></div>}
     {!all.length ? prof ? <div className="grid two"><div className="card dark empty" style={{ minHeight: 320, alignContent: 'space-between' }}><h2 style={{ fontSize: '2rem', maxWidth: '14ch' }}>Add your first course</h2><p className="soft">Drop in the marks sheet you already keep. The sections, the students and the marks are read from it.</p><Link className="btn orange" data-tour="first" href="/courses/new"><Plus size={19} />Add course</Link></div>
       <div className="card empty" style={{ minHeight: 320, alignContent: 'space-between' }}><h2>Look around first</h2><p className="soft">Open a sample course with 128 made-up students and marks. You can change anything in it, and delete it when you are done.</p><span data-tour="sample"><SampleButton /></span></div></div>
       : <div className="card empty"><h2>No courses yet</h2><p>A professor has to give you access to a course. It will show up here.</p></div>

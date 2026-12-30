@@ -17,7 +17,7 @@ function GetLogin({ onClose }: { onClose: (email: string) => void }) {
     <div className="stack" role="status"><p>We have emailed <b className="break">{email.trim()}</b>. Everything you need to sign in is in there.</p><p className="soft">Nothing after a few minutes? Look in your spam folder, and check that the address above is right.</p></div></Dialog>;
   return <Dialog title="Get your login" sub="For professors. Students need no login, their marks come by email." onClose={close} locked={busy} footer={<button className="btn orange" form="get-login" disabled={busy}>{busy ? 'Sending' : 'Email me my login'}</button>}>
     <form id="get-login" className="stack" onSubmit={e => { e.preventDefault(); void act(() => askForLogin({ email }), () => setSent(true)); }}>
-      <Field label="Your email ID" hint="Your login details go only to this address. The person who runs the platform is told that you joined, not what your password is."><input className="input" type="email" autoComplete="email" required data-first value={email} onChange={e => setEmail(e.target.value)} /></Field><ErrorText>{error}</ErrorText>
+      <Field label="Your email ID"><input className="input" type="email" autoComplete="email" required data-first value={email} onChange={e => setEmail(e.target.value)} /></Field><ErrorText>{error}</ErrorText>
     </form></Dialog>;
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bins, bottom, cumulative, emailFor, looksLikeRoll, parseMark, oddMarks, quantile, ranked, repeatedLows, rollKey, stats, totalWeight, units, type Course, type Mark } from '@/lib/engine';
+import { bins, bottom, cumulative, emailFor, looksLikeRoll, parseMark, quantile, ranked, repeatedLows, rollKey, stats, totalWeight, units, type Course, type Mark } from '@/lib/engine';
 import { databaseUrl } from '@/server/database-url.mjs';
 
 export function course(over: Partial<Course> = {}): Course {
@@ -33,12 +33,6 @@ describe('statistics', () => {
   it('can leave out the empty range below the lowest mark, without losing anyone', () => {
     const b = bins([22, 25, 31, 38, 40], 40, 14, true); expect(b.from).toBeGreaterThan(0); expect(b.from).toBeLessThan(22); expect(b.counts.reduce((x, y) => x + y, 0)).toBe(5); expect(b.from + b.step * b.counts.length).toBeGreaterThanOrEqual(40);
     expect(bins([22, 25], 40).from).toBe(0);
-  });
-  it('points at a mark that looks like a slip, and leaves an ordinary class alone', () => {
-    const ids = Array.from({ length: 24 }, (_, i) => `s${i}`), marks = Object.fromEntries(ids.map((id, i) => [id, 10 + (i * 7 % 11) / 2])), exams = [quiz('q')];
-    expect(oddMarks({ exams, marks: { q: marks } })).toEqual([]);
-    expect(oddMarks({ exams, marks: { q: { ...marks, s3: 1.15, s4: 'AB' } } })).toMatchObject([{ examId: 'q', studentId: 's3', mark: 1.15 }]);
-    expect(oddMarks({ exams, marks: { q: { s1: 1, s2: 19 } } })).toEqual([]);
   });
   it('puts every mark in one bar, and full marks in the last', () => {
     const b = bins([0, 4.99, 5, 30, 'AB'], 30);

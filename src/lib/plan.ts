@@ -72,11 +72,11 @@ export function makePlan(c: Course, professors: string[], last: LastSent, input:
 /** Everything the professor saw, as one string to compare. */
 export const planText = (p: Plan) => JSON.stringify([p.title, p.snapshot, p.recipients.map(r => [r.studentId, r.email, r.value, r.payload])]);
 
-/** A few marks to hold against the professor's own sheet: the ends, the middle, and the first and last on the list. */
-export function spotCheck(c: Course, plan: Plan): { name: string; roll: string; value: string }[] {
+/** A few students who show the whole range, for practice emails: the ends, the middle, and the first and last on the list. */
+export function spotCheck(plan: Plan): string[] {
   const all = plan.recipients.map(r => ({ r, n: r.payload && 'mark' in r.payload ? r.payload.mark : (r.payload as StandingPayload).standing.score }));
   const byMark = all.filter(x => isNum(x.n)).sort((a, b) => (a.n as number) - (b.n as number));
   const pick = [all[0], byMark[0], byMark[Math.floor(byMark.length / 2)], byMark[byMark.length - 1], all[all.length - 1], all.find(x => x.n === 'AB')].filter(Boolean);
-  return [...new Set(pick as (typeof all))].map(({ r, n }) => ({ name: r.payload.name, roll: r.payload.roll, value: n === 'AB' ? 'Absent' : n === 'EX' ? 'Excused' : String(Math.round((n as number) * 100) / 100) }));
+  return [...new Set(pick as (typeof all))].map(({ r }) => r.payload.roll);
 }
 export const planStats = (p: Plan) => (p.snapshot.kind === 'exam' ? Object.values(p.snapshot.sections).map(s => ({ name: s.name, stats: stats(s.values) })) : [{ name: 'All sections', stats: stats(p.snapshot.values) }]);
